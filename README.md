@@ -18,10 +18,10 @@ gh skill install rinse/skills concurrent-dev
 
 ```sh
 claude plugin marketplace add rinse/skills
-claude plugin install traceless@rinse --scope project
+claude plugin install loop-dev@rinse --scope project
 ```
 
-プラグインのスキルは `<plugin>:<skill>` の名前空間に入ります（例: `/traceless:cleanup-comments`）。
+プラグインのスキルは `<plugin>:<skill>` の名前空間に入ります（例: `/loop-dev:loop-dev`）。
 `gh skill install` はプラグイン内のスキルも見つけますが、Claude Code が読まない二段のパス（`.claude/skills/<plugin>/<skill>/`）に置くので、プラグインは `claude plugin install` で入れてください。
 
 ## スキル管理のベストプラクティス
@@ -106,17 +106,6 @@ git リポジトリを初期化するスキル。
 
 このリポジトリの規約に沿って Agent Skill を新しく書く、または既存のスキルを直すスキル。
 中心にあるのは、書こうとしているスキル固有の判断（機械的なコマンドでは埋められない、そのスキルにしかない判断）を見つけて本文をそれに使うこと。カジュアルな依頼を、スキル固有の判断、発火する場面、入出力の形式の可能性に展開し、分かれる点をユーザーに質問して仕様を確定してから、本文に畳み込む。判断の候補が残らない処理はスクリプトで足りるとしてスキルにしない。英語の短い description、日本語の本文、手順書より判断を書くこと、稀な経路の `references/` への分離、検証と README 更新までを扱う。外部に作用するスキル向けの取り決め（了承を取る箇所、副作用の強い選択肢、失敗時に残った状態の扱い）は `references/side-effects.md` に、Subagent に委譲するスキル向けの取り決め（委譲の範囲、渡すものと受け取るもの、モデルの選び方）は `references/orchestration.md` に分け、展開のときに読む。frontmatter の仕様やリンク切れのような機械的に決まる検査は `scripts/check.js`（Node.js 標準ライブラリのみ）が行う。ベンチマーク eval は扱わない。
-
-### traceless（プラグイン）
-
-完成したコードと文書を、差分や会話を見ずに読み、編集の残滓を削るスキル群。`plugins/traceless/` として配布する。
-
-- **cleanup-speculation**: 到達不能な防御、呼び出し元が一箇所しかない抽象化、常に既定値で呼ばれるオプション、旧形式を受け付ける分岐や呼び出し元のない関数、`fooV2` `legacyBar` のように存在しない概念を指す名前を対象に、「現在のコードベースにそれを発生させる呼び出し元があるか」で判断する。外部入力の境界の検証は残す。
-- **cleanup-tests**: 実装のコピー、モックの自己検証、型・ライブラリ保証の再確認、重複、過剰なケース分け、偶然の性質の固定、変更に由来するテスト名を対象に、「削除するとどんな現実的な不具合を見逃すか」「実装を見ずに仕様だけから書けるか」で判断する。件数やカバレッジの維持自体は目的にしない。
-- **cleanup-comments**: 変更の叙述、作業報告、コードの言い換え、コメントアウトされたコード、担当者も期限もない TODO を対象に、「一発書きしたときにこのコメントを書くか」で判断する。次の編集者を制約する情報と、ドキュメント生成の入力は残す。
-- **cleanup-docs**: 旧状態の否定、変更の物語化、理由の混入、付記、「また」「なお」の堆積、会話の漏出を対象に、「初見の読者が編集されたものだと気づけるか」で判断する。修正は文単位でなく段落・節の単位で事実から書き直す。CHANGELOG・ADR・移行ガイドには適用しない。
-
-- **cleanup**: 指定したファイル（指定が無ければ未コミットの変更ファイル）に四つのスキルを speculation → tests → comments → docs の順に適用する。各スキルは会話と差分を持たない別の Subagent で実行し、最後にクリーンアップによる変更の確認と test / build / lint を行って報告する。`/traceless:cleanup` で明示的に起動する。
 
 ### loop-dev（プラグイン）
 

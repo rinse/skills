@@ -27,7 +27,7 @@ timestamp: 2026-11-30T00:00:00Z
 | モデルの既定では期待とずれるか | 何も作らない | deps-upgrade、git-archaeology、doc-sync、strictness-ratchet、codemod-swarm、test-hardening の汎用の開発作法 6 本を "remove unused skills" で削除（8f79a88） |
 | ずれ方は毎回同じか | その都度の指示 | bug-repro（「その時々に応じた指示を出している」） |
 | 特定の場面に結びつくか | CLAUDE.md、memory | frugal-mode（セッション全体の姿勢）を revert（60deb2f）。ssh の都合で push を利用者に任せる、という個人の事情を memory へ移した |
-| スキルで実際に差が埋まるか | 作り直すか捨てる | adversarial-panel（「結局 Opus が一発で出してくるものと変わりませんでした」）、traceless（2026-11-30 時点で現存し、削除を検討中） |
+| スキルで実際に差が埋まるか | 作り直すか捨てる | adversarial-panel（「結局 Opus が一発で出してくるものと変わりませんでした」）、traceless（2026-11-30 に削除） |
 
 2 つ目の問いは、モデルの能力が上がるほど No になりやすい。
 2026-06 の時点で、git bisect について利用者は「私の好みがあまり存在しないため」スキルにしなくてもモデルがうまくやりそうだと述べている。これはこの問いに当たる。
