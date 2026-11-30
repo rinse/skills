@@ -3,6 +3,7 @@
 `skills/` 配下の全 SKILL.md を読み通して見えてくる、スキル群に共通する規約と設計思想。個々のスキルの説明（[README](../../README.md) にある）ではなく、**全体に通底するパターン**を扱う。
 
 * [何をスキルにするか](what-to-make-a-skill.md) - 既定の振る舞いと期待する振る舞いの差を毎回同じ基準で埋めるものだけをスキルにし、それ以外のニーズの置き場所を決める
+* [スキルの検証の題材](skill-verification-material.md) - スキル無しで期待とずれる実際の依頼を題材にし、作成の会話、ユーザーの実例、許可を得た使う側のセッションの順に探す。作った後は実使用で確かめる
 * [スキル執筆の規約](skill-authoring-conventions.md) - 言語（本文 JA / description EN）・命名・frontmatter・ファイル構成
 * [スキル設計の思想](skill-design-philosophy.md) - スキル固有の判断の宣言、合成主義、アクションスキルの共通骨格、スキル間の合成
 * [外向き操作の安全則](external-action-safety.md) - 取り消しづらい操作は実行前に確認、push はまず試し失敗時に委譲、保守的な既定、git 規律

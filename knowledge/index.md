@@ -11,6 +11,7 @@ okf_version: "0.1"
 リポジトリ内の全 SKILL.md を読み通して抽出した、スキル群に共通する規約・設計思想。新しいスキルを書く／既存スキルを直すときの拠り所。
 
 * [何をスキルにするか](this-repo/what-to-make-a-skill.md) - スキルにする価値の基準と、スクリプト、memory、その都度の指示などスキル以外の置き場所
+* [スキルの検証の題材](this-repo/skill-verification-material.md) - 効果を測るにはスキル無しで期待とずれる依頼が要る。題材の探し方と、作った後の実使用での確認
 * [スキル執筆の規約](this-repo/skill-authoring-conventions.md) - 言語・命名・frontmatter・ファイル構成の取り決め
 * [スキル設計の思想](this-repo/skill-design-philosophy.md) - スキル固有の判断と機械作業の分離、合成主義、アクションスキルの共通骨格
 * [外向き操作の安全則](this-repo/external-action-safety.md) - 取り消しづらい操作は実行前に確認、push はまず試し失敗時に委譲、保守的な既定
