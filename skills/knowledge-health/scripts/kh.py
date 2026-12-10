@@ -132,7 +132,8 @@ def claim_sentence(block: str, end: int) -> str:
     It starts after the last 。！？, or . ! ? followed by whitespace, before it (punctuation right before `end` and
     other references do not count, so `A.[^kh-a] B.[^kh-b]` gives `B.`), else at the start of the block."""
     prefix = _REF.sub("", block[:end])
-    core = prefix.rstrip("。！？.!? \t")
+    # closing emphasis, brackets and quotes after the full stop belong to the sentence: **A。**[^kh-a] gives **A。**
+    core = prefix.rstrip("。！？.!? \t*_」』）)\"'")
     start = 0
     for m in re.finditer(r"[。！？]|[.!?](?=\s)", core):
         start = m.end()
@@ -207,7 +208,8 @@ def heading_range(text: str, heading: str) -> tuple[int, int] | None:
         if not m:
             continue
         if found is None:
-            if m.group(2) == heading.strip():
+            # inline code marks in a heading are not part of its text: `a.md#use .wt/` finds "## use `.wt/`"
+            if m.group(2).replace("`", "") == heading.strip().replace("`", ""):
                 found = (no, len(m.group(1)))
         elif len(m.group(1)) <= found[1]:
             return found[0], no - 1
@@ -480,7 +482,7 @@ def target_files(root: str, paths: list[str] | None = None) -> list[str]:
 
 def scan(root: str, paths: list[str] | None = None, rev: str = "HEAD", since: str | None = None) -> dict:
     """{"rev", "since", "summary": {key: int for SUMMARY_KEYS}, "claims", "orphan", "undefined", "dead_refs", "duplicates"}.
-    claims holds every claim, VALID included, as {"file", "line", "label", "state", "reasons", "drift"}, judged from the
+    claims holds every claim, VALID included, as {"file", "line", "label", "claim", "state", "reasons", "drift"}, judged from the
     first reference of each defined label; drift maps each anchor spec to drift() for SUSPECT and INVALID claims that
     have a verified sha (an unresolved heading or symbol counts its whole file), else {}. orphan and undefined are
     [{"file", "line", "label"}] at the definition and the reference. Duplicates compare the targets with the working
@@ -519,7 +521,8 @@ def scan(root: str, paths: list[str] | None = None, rev: str = "HEAD", since: st
             if state in ("SUSPECT", "INVALID") and d["verified"]:
                 for spec, a in zip(d["anchors"], anchors):
                     dr[spec] = drift(root, d["verified"][0], rev, parse_anchor(spec)[1], a["range"] if a else None)
-            claims.append({"file": f, "line": c["line"], "label": c["label"], "state": state, "reasons": reasons, "drift": dr})
+            claims.append({"file": f, "line": c["line"], "label": c["label"], "claim": c["claim"], "state": state,
+                           "reasons": reasons, "drift": dr})
         orphan += [{"file": f, "line": no, "label": label} for label, (no, _) in defs.items() if label not in seen]
     others = {}
     # ponytail: README*.md at the top level only; walk deeper if per-directory READMEs hold knowledge too.
@@ -722,6 +725,7 @@ def _check_units() -> None:
         ("First fact.[^kh-a] Second fact.[^kh-b]", "a", "First fact."),
         ("First fact.[^kh-a] Second fact.[^kh-b]", "b", "Second fact."),
         ("Version 1.2 is the floor.[^kh-v]", "v", "Version 1.2 is the floor."),
+        ("前置き。**太字の主張。**[^kh-b]", "b", "**太字の主張。**"),
     ]:
         assert claim_at(block, label) == want, f"claim_sentence({block!r}, {label}): {claim_at(block, label)!r}"
 
@@ -734,6 +738,7 @@ def _check_units() -> None:
     ]:
         assert parse_anchor(spec) == want, f"parse_anchor({spec!r}): {parse_anchor(spec)}"
 
+    assert heading_range("## use `.wt/` here\nx\n", "use .wt/ here") == (1, 2), "heading_range ignores inline code marks"
     for heading, want in [("Setup", (3, 6)), ("Usage", (7, 9)), ("Guide", (1, 9)), ("Set", None)]:
         assert heading_range(A_MD, heading) == want, f"heading_range(a.md, {heading!r}): {heading_range(A_MD, heading)}"
     py = "def f():\n    return 1\nx = 2\n"
