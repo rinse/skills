@@ -178,9 +178,15 @@ def filter_period(events: list[dict], since: str | None, until: str | None) -> l
 def build_report(sessions: dict[str, list[dict]], bad_lines: int, since: str | None, until: str | None) -> dict:
     """Extract and filter every session's events into {sessions, first, last, counts, bad_lines, events}."""
     events: list[dict] = []
+    seen: set[tuple] = set()
     per_session = [filter_period(extract_events(name, recs), since, until) for name, recs in sessions.items()]
     for evs in sorted((e for e in per_session if e), key=lambda e: e[0]["ts"]):
-        events += evs
+        for e in evs:
+            # a forked or resumed session copies earlier records; the same ts, kind and text is one event
+            key = (e["ts"], e["kind"], e["text"])
+            if key not in seen:
+                seen.add(key)
+                events.append(e)
     stamps = sorted(e["ts"] for e in events)
     return {"sessions": len({e["session"] for e in events}), "first": stamps[0] if stamps else None,
             "last": stamps[-1] if stamps else None, "counts": {k: sum(e["kind"] == k for e in events) for k in KINDS},
@@ -213,15 +219,23 @@ def default_project_dir(toplevel: str, home: str) -> Path:
     return Path(home) / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", toplevel)
 
 
-def load_project(project_dir: Path) -> tuple[dict[str, list[dict]], int]:
-    """Read every *.jsonl directly under project_dir into records per session (file stem) and the total of broken lines."""
+def load_project(project_dir: Path, since: str | None = None) -> tuple[dict[str, list[dict]], int]:
+    """Read every *.jsonl directly under project_dir into records per session (file stem) and the total of broken lines.
+    With since, a file last modified before that UTC date is not opened: it cannot hold a later event, and the user's
+    permission covers the period only."""
     sessions: dict[str, list[dict]] = {}
     bad_total = 0
     for path in sorted(project_dir.glob("*.jsonl")):
+        if since and _mtime_date(path) < since:
+            continue
         if path.is_file():
             sessions[path.stem], bad = read_jsonl(path)
             bad_total += bad
     return sessions, bad_total
+
+
+def _mtime_date(path: Path) -> str:
+    return datetime.datetime.fromtimestamp(path.stat().st_mtime, datetime.timezone.utc).date().isoformat()
 
 
 def _text(content) -> str:
@@ -465,9 +479,18 @@ def _self_check() -> None:
         assert default_project_dir("/home/u/w/skills/.wt/kh_sessions", "/home/u") == \
             Path("/home/u/.claude/projects/-home-u-w-skills--wt-kh-sessions")
 
-        # Only *.jsonl directly under DIR.
+        # Only *.jsonl directly under DIR; with since, files last modified before it stay unopened.
         sessions, bad = load_project(proj)
         assert sorted(sessions) == ["loop", "main", "old", "period"] and bad == 3, (sorted(sessions), bad)
+        old_mtime = datetime.datetime(2026, 11, 1, 12, tzinfo=datetime.timezone.utc).timestamp()
+        os.utime(proj / "old.jsonl", (old_mtime, old_mtime))
+        assert "old" not in load_project(proj, "2026-11-15")[0] and "old" in load_project(proj, "2026-11-01")[0]
+
+        # A forked session repeats records of its parent; each event is counted once.
+        period = [r for r in s_period]
+        one = build_report({"period": period}, 0, None, None)
+        two = build_report({"period": period, "fork": period}, 0, None, None)
+        assert two["events"] == one["events"] and two["sessions"] == 1, two
 
         code, out, _ = run("--project", str(proj), "--json")
         data = json.loads(out)
@@ -527,7 +550,7 @@ def main(argv: list[str]) -> int:
         print(f"{project}: no such session log directory; pass --project DIR (a directory under ~/.claude/projects)",
               file=sys.stderr)
         return 2
-    sessions, bad_lines = load_project(project)
+    sessions, bad_lines = load_project(project, args.since)
     report = build_report(sessions, bad_lines, args.since, args.until)
     print(render_json(report) if args.json else render_text(report))
     return 0
