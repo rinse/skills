@@ -97,6 +97,11 @@ git リポジトリを初期化するスキル。
 作業で得た知見を [Open Knowledge Format (OKF)](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md) の knowledge bundle として残すスキル。
 「知見を貯めて」「知見をまとめて」をトリガーに、再利用価値のある知見を抽出して `knowledge/`（既定はプロジェクトルート直下）に OKF 準拠の concept ファイルとして書き出す。`index.md` は常に維持し、`log.md` は git 管理下なら作らず・非管理ならユーザーに確認（既存なら維持）、`AGENTS.md` と `CLAUDE.md` は両方確認し、存在する方（両方あれば `AGENTS.md` を優先）に bundle へのポインタが無ければ追記を確認する。書式の機械的な踏襲より「何をどの粒度で concept にするか」の判断に重きを置く。
 
+### knowledge-health
+
+リポジトリのナレッジ（AGENTS.md、CLAUDE.md、`knowledge/`）の主張をコードに結びつけ、まだ正しいか、残す価値があるか、書かれるべきことが書かれているかを数えるスキル。
+核は、記述をコードが変われば偽になりうる一文ずつの主張に切り、主張ごとに依存する節や関数をアンカーとして Markdown の脚注に残し、HEAD と照合した主張だけを検証済みにすること。検証の状態が主張ごとに残るので、2 回目以降の点検はアンカーが動いた主張の確認だけで済み、数値を回をまたいで比べられる。偽だった主張は確認なしで書き直し、削除だけを確認する。価値の低い記述（概観、標準的な手順、README との重複、一般論）を基準で挙げ、網羅度は許可を得て読んだ Claude Code のセッションログの訂正から測る。状態の判定、ドリフト、消えた参照、重複は `scripts/kh.py`、ログからの候補の抽出は `scripts/sessions.py`（いずれも Python 標準ライブラリのみ）が行う。要件と先行研究は `docs/knowledge-health/` にある。
+
 ### technical-writing-ja
 
 日本語の技術文書を書く・直すときの文章規範を提供するスキル。
