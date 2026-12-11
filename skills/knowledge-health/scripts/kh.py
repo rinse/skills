@@ -137,7 +137,8 @@ def claim_sentence(block: str, end: int) -> str:
     start = 0
     for m in re.finditer(r"[。！？]|[.!?](?=\s)", core):
         start = m.end()
-    return prefix[start:].strip()
+    # the closing marker of a bold sentence before this one is not part of this sentence
+    return re.sub(r"^(\*\*|__)\s+", "", prefix[start:].strip())
 
 
 def extract_claims(text: str) -> list[dict]:
@@ -471,13 +472,19 @@ def find_duplicates(targets: dict[str, str], others: dict[str, str]) -> list[dic
 
 
 def target_files(root: str, paths: list[str] | None = None) -> list[str]:
-    """paths as given, else the existing AGENTS.md, CLAUDE.md and knowledge/**/*.md of the working tree, sorted, repo-relative."""
+    """paths as given, a directory standing for its **/*.md, else the existing AGENTS.md, CLAUDE.md and knowledge/**/*.md
+    of the working tree, sorted, repo-relative."""
+    def markdown_under(rel: str) -> set[str]:
+        return {os.path.relpath(os.path.join(base, n), root).replace(os.sep, "/")
+                for base, _, names in os.walk(os.path.join(root, rel)) for n in names if n.endswith(".md")}
+
     if paths:
-        return list(paths)
+        out: list[str] = []
+        for p in paths:
+            out += sorted(markdown_under(p)) if os.path.isdir(os.path.join(root, p)) else [p]
+        return out
     found = {n for n in ("AGENTS.md", "CLAUDE.md") if os.path.isfile(os.path.join(root, n))}
-    for base, _, names in os.walk(os.path.join(root, "knowledge")):
-        found |= {os.path.relpath(os.path.join(base, n), root).replace(os.sep, "/") for n in names if n.endswith(".md")}
-    return sorted(found)
+    return sorted(found | markdown_under("knowledge"))
 
 
 def scan(root: str, paths: list[str] | None = None, rev: str = "HEAD", since: str | None = None) -> dict:
@@ -726,6 +733,7 @@ def _check_units() -> None:
         ("First fact.[^kh-a] Second fact.[^kh-b]", "b", "Second fact."),
         ("Version 1.2 is the floor.[^kh-v]", "v", "Version 1.2 is the floor."),
         ("前置き。**太字の主張。**[^kh-b]", "b", "**太字の主張。**"),
+        ("**太字の文。** 次の主張。[^kh-n]", "n", "次の主張。"),
     ]:
         assert claim_at(block, label) == want, f"claim_sentence({block!r}, {label}): {claim_at(block, label)!r}"
 
@@ -808,6 +816,7 @@ def _check_scenario(root: str) -> None:
 
     # [1] three kinds of anchor (plus a directory), stamped at C1, all VALID
     assert target_files(root) == ["AGENTS.md", x, y], f"[1] default targets: {target_files(root)}"
+    assert target_files(root, ["knowledge"]) == [x, y], f"a directory stands for its Markdown: {target_files(root, ['knowledge'])}"
     want = [{"label": label, "line": line[label], "claim": claim} for label, claim in [
         ("setup", "Setup installs the tool with make."), ("greet", "The greeting starts with hello."),
         ("tool", "The run script calls the Python entry point."), ("lib", "The library folder holds the utilities.")]]
@@ -992,7 +1001,8 @@ def main(argv: list[str]) -> int:
     def rel(path: str) -> str:
         return os.path.relpath(os.path.abspath(path), root)
 
-    missing = [p for p in (args.paths if args.cmd == "scan" else [args.file]) if not os.path.isfile(p)]
+    missing = [p for p in (args.paths if args.cmd == "scan" else [args.file])
+               if not (os.path.isfile(p) or args.cmd == "scan" and os.path.isdir(p))]
     if missing:
         print(f"no such file: {', '.join(missing)}", file=sys.stderr)
         return 2
