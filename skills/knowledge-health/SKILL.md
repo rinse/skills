@@ -1,6 +1,6 @@
 ---
 name: knowledge-health
-description: Audit a repository's agent knowledge (AGENTS.md, CLAUDE.md, knowledge/) by anchoring each claim to the code it depends on, so later audits recheck only the claims whose anchors changed and report comparable counts. Use when asked to audit knowledge or docs for staleness (ナレッジを点検して, ドキュメントが古くなっていないか調べて, audit the knowledge base). Does not record new insights.
+description: Audit a repository's agent knowledge (AGENTS.md, CLAUDE.md, knowledge/) by anchoring each claim to the code it depends on, so later audits and PR checks recheck only the claims whose anchors changed. Use when asked whether knowledge or docs are stale, now or after a PR (ナレッジを点検して, ドキュメントが古くなっていないか調べて, audit the knowledge base). Does not record new insights.
 license: MIT
 metadata:
   author: rinse <rinse418@gmail.com>
