@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Candidate human corrections in Claude Code session logs, for measuring knowledge coverage.
+"""Candidate human corrections and answers in Claude Code session logs, for measuring knowledge coverage and use.
 
 Usage:
     python3 sessions.py [--project DIR] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json]
@@ -17,6 +17,8 @@ Events per session (one file), in log order:
     tool_reject  a tool result containing "The user doesn't want to proceed with this tool use";
                  reason is the text after "the user said:" or
                  "The user provided the following reason for the rejection:"
+    question     an AskUserQuestion call the human answered; text is its questions joined by " / ",
+                 reason the tool result with each echoed `"<question>"=` removed, so the answers remain
     loop         the same tool with the same input 4 times in a row, or 3 failed (is_error) tool
                  results in a row; one event per run, and every human event starts a new run
 A prompt is a user message with text, from no non-human origin, whose text is not an interrupt and
@@ -26,13 +28,17 @@ Meta, compact-summary and sidechain records yield no event of any kind.
 yield no tool_reject but count as failed results.
 
 Each event has session (file stem), ts, kind, text (first 500 chars), reason, prev (the assistant's
-text and "[Tool]" names since the previous human event, last 300 chars) and turn (the number of
-prompts so far in the session; the request is turn 1). Turns and the request are numbered over the
-whole session; --since and --until then keep the events whose UTC date lies in the range, both ends
-inclusive.
+text and "[Tool]" names since the previous human event, last 300 chars), turn (the number of
+prompts so far in the session; the request is turn 1) and read_before (the Markdown files the
+session read with the Read tool before the event, in first-read order). Turns and the request are
+numbered over the whole session; --since and --until then keep the events whose UTC date lies in
+the range, both ends inclusive.
 
-Output goes to stdout only. Text: sessions, period and counts per kind, then every event except
-requests. --json: the same report, requests included, as one JSON object.
+reads counts, per Markdown file, the Read calls in the period and the sessions that made them.
+Paths under the git top-level are shown relative to it.
+
+Output goes to stdout only. Text: sessions, period, counts per kind and reads, then every event
+except requests. --json: the same report, requests and read_before included, as one JSON object.
 Exit 0 on success, 2 on usage errors.
 """
 
@@ -47,7 +53,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-KINDS = ("request", "prompt", "interrupt", "tool_reject", "loop")
+KINDS = ("request", "prompt", "interrupt", "tool_reject", "question", "loop")
+ASK = "AskUserQuestion"
 INTERRUPT = "[Request interrupted by user"
 REJECT = "The user doesn't want to proceed with this tool use"
 REASON_MARKERS = ("the user said:", "The user provided the following reason for the rejection:")
@@ -118,15 +125,37 @@ def summarize_prev(records: list[dict]) -> str:
     return " ".join(parts)[-PREV_MAX:]
 
 
+def markdown_read(block) -> str | None:
+    """The file_path of a Read tool_use block whose path ends in .md, else None.
+    ponytail: Read calls only; a file shown with cat or matched by Grep is not counted."""
+    if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == "Read":
+        path = (block.get("input") or {}).get("file_path")
+        if isinstance(path, str) and path.endswith(".md"):
+            return path
+    return None
+
+
+def extract_reads(records: list[dict]) -> list[tuple[str, str]]:
+    """(ts, path) of every markdown_read in one session's main-thread assistant records, in order."""
+    out = []
+    for r in records:
+        if r.get("type") == "assistant" and not r.get("isSidechain"):
+            content = (r.get("message") or {}).get("content")
+            out += [(r.get("timestamp") or "", p) for p in map(markdown_read, content if isinstance(content, list) else []) if p]
+    return out
+
+
 def extract_events(session: str, records: list[dict]) -> list[dict]:
-    """Classify one session's records, in order, into events of KINDS with text, reason, prev and turn filled in."""
+    """Classify one session's records, in order, into events of KINDS with text, reason, prev, turn and read_before filled in."""
     events: list[dict] = []
     buf: list[dict] = []
+    read: list[str] = []
+    asked: dict[str, list[str]] = {}
     st = {"turn": 0, "key": None, "rep": 0, "errs": 0}
 
     def emit(kind: str, ts: str, text: str, reason: str | None = None, human: bool = True) -> None:
         events.append({"session": session, "ts": ts, "kind": kind, "text": text[:TEXT_MAX], "reason": reason,
-                       "prev": summarize_prev(buf), "turn": st["turn"]})
+                       "prev": summarize_prev(buf), "turn": st["turn"], "read_before": list(read)})
         if human:
             buf.clear()
             st.update(key=None, rep=0, errs=0)
@@ -140,6 +169,13 @@ def extract_events(session: str, records: list[dict]) -> list[dict]:
         if r["type"] == "assistant":
             buf.append(r)
             for b in content if isinstance(content, list) else []:
+                path = markdown_read(b)
+                if path and path not in read:
+                    read.append(path)
+                if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == ASK:
+                    questions = (b.get("input") or {}).get("questions")
+                    asked[b.get("id")] = [str(q.get("question", "")) for q in questions if isinstance(q, dict)] \
+                        if isinstance(questions, list) else []
                 if isinstance(b, dict) and b.get("type") == "tool_use":
                     key = (b.get("name"), json.dumps(b.get("input"), sort_keys=True, ensure_ascii=False))
                     st["rep"] = st["rep"] + 1 if key == st["key"] else 1
@@ -153,6 +189,11 @@ def extract_events(session: str, records: list[dict]) -> list[dict]:
             body = _text(b.get("content"))
             if REJECT in body:
                 emit("tool_reject", ts, body, rejection_reason(body))
+            elif b.get("tool_use_id") in asked and not b.get("is_error"):
+                answers = body
+                for q in asked[b["tool_use_id"]]:
+                    answers = answers.replace(f'"{q}"=', "")
+                emit("question", ts, " / ".join(asked[b["tool_use_id"]]), answers.strip()[:TEXT_MAX])
             elif b.get("is_error") or all(m in body for m in DENIED):
                 st["errs"] += 1
                 if st["errs"] == ERROR_RUN:
@@ -175,8 +216,13 @@ def filter_period(events: list[dict], since: str | None, until: str | None) -> l
     return [e for e in events if (since is None or e["ts"][:10] >= since) and (until is None or e["ts"][:10] <= until)]
 
 
-def build_report(sessions: dict[str, list[dict]], bad_lines: int, since: str | None, until: str | None) -> dict:
-    """Extract and filter every session's events into {sessions, first, last, counts, bad_lines, events}."""
+def build_report(sessions: dict[str, list[dict]], bad_lines: int, since: str | None, until: str | None,
+                 root: str | None = None) -> dict:
+    """Extract and filter every session's events and reads into {sessions, first, last, counts, reads, bad_lines, events}.
+    reads is [{"path", "reads", "sessions"}], most read first; paths under root are made relative to it."""
+    def rel(path: str) -> str:
+        return path[len(root) + 1:] if root and path.startswith(root.rstrip("/") + "/") else path
+
     events: list[dict] = []
     seen: set[tuple] = set()
     per_session = [filter_period(extract_events(name, recs), since, until) for name, recs in sessions.items()]
@@ -186,17 +232,31 @@ def build_report(sessions: dict[str, list[dict]], bad_lines: int, since: str | N
             key = (e["ts"], e["kind"], e["text"])
             if key not in seen:
                 seen.add(key)
+                e["read_before"] = [rel(p) for p in e["read_before"]]
                 events.append(e)
+    reads: dict[str, dict] = {}
+    seen_reads: set[tuple[str, str]] = set()
+    for name, recs in sessions.items():
+        for ts, path in extract_reads(recs):
+            if (ts, path) in seen_reads or not filter_period([{"ts": ts}], since, until):
+                continue
+            seen_reads.add((ts, path))
+            entry = reads.setdefault(rel(path), {"path": rel(path), "reads": 0, "sessions": set()})
+            entry["reads"] += 1
+            entry["sessions"].add(name)
+    read_list = sorted(({**e, "sessions": len(e["sessions"])} for e in reads.values()), key=lambda e: (-e["reads"], e["path"]))
     stamps = sorted(e["ts"] for e in events)
     return {"sessions": len({e["session"] for e in events}), "first": stamps[0] if stamps else None,
             "last": stamps[-1] if stamps else None, "counts": {k: sum(e["kind"] == k for e in events) for k in KINDS},
-            "bad_lines": bad_lines, "events": events}
+            "reads": read_list, "bad_lines": bad_lines, "events": events}
 
 
 def render_text(report: dict) -> str:
-    """Render the summary (sessions, period, counts per kind, bad lines), then every event except requests."""
+    """Render the summary (sessions, period, counts per kind, reads, bad lines), then every event except requests."""
     lines = [f"sessions: {report['sessions']}", f"period: {report['first']} .. {report['last']}",
-             "counts: " + ", ".join(f"{k}={report['counts'][k]}" for k in KINDS), f"bad lines: {report['bad_lines']}"]
+             "counts: " + ", ".join(f"{k}={report['counts'][k]}" for k in KINDS)]
+    lines += [f"read: {r['path']} reads={r['reads']} sessions={r['sessions']}" for r in report["reads"]]
+    lines.append(f"bad lines: {report['bad_lines']}")
     for e in report["events"]:
         if e["kind"] == "request":
             continue
@@ -349,13 +409,21 @@ def _self_check() -> None:
         user(long_prompt),
         say(long_reply), call("Bash", {"command": "make"}),
         user("PROMPT-5 thanks"),
+        call("Read", {"file_path": "/repo/knowledge/k.md"}), result("1\tk"),
+        call("Read", {"file_path": "/repo/knowledge/k.md"}), result("1\tk"),
+        call(ASK, {"questions": [{"question": "Which DB does prod use?", "options": []}, {"question": "Region?"}]}),
+        result('Your questions have been answered: "Which DB does prod use?"="Postgres"'),
+        call(ASK, {"questions": [{"question": "Skip the tests?"}]}), result(said, error=True),
     ]
+    answer = 'Your questions have been answered: "Postgres"'
     main_kinds = ["request", "prompt", "prompt", "tool_reject", "interrupt", "interrupt", "tool_reject",
-                  "tool_reject", "prompt", "prompt"]
-    main_turns = [1, 2, 3, 3, 3, 3, 3, 3, 4, 5]
-    main_reasons = [None, None, None, "use tabs here", None, None, "too broad", None, None, None]
+                  "tool_reject", "prompt", "prompt", "question", "tool_reject"]
+    main_turns = [1, 2, 3, 3, 3, 3, 3, 3, 4, 5, 5, 5]
+    main_reasons = [None, None, None, "use tabs here", None, None, "too broad", None, None, None, answer, "use tabs here"]
     main_prevs = ["", "I will read the file first. [Read] Done.", "", "[Edit]", "[Bash] [Bash]", "",
-                  "[Write]", "[Write]", "", (long_reply + " [Bash]")[-PREV_MAX:]]
+                  "[Write]", "[Write]", "", (long_reply + " [Bash]")[-PREV_MAX:], "[Read] [Read] [AskUserQuestion]",
+                  "[AskUserQuestion]"]
+    main_read = [[]] * 10 + [["/repo/knowledge/k.md"]] * 2
 
     # Session "loop": repeated calls and failed results.
     s_loop = [user("LOOP-REQ")]
@@ -457,6 +525,8 @@ def _self_check() -> None:
         assert [e["turn"] for e in events] == main_turns, [e["turn"] for e in events]
         assert [e["reason"] for e in events] == main_reasons, [e["reason"] for e in events]
         assert [e["prev"] for e in events] == main_prevs, [e["prev"] for e in events]
+        assert [e["read_before"] for e in events] == main_read, [e["read_before"] for e in events]
+        assert events[10]["text"] == "Which DB does prod use? / Region?", events[10]["text"]
         assert {e["session"] for e in events} == {"main"}
         assert events[0]["text"] == "REQ-1 add a parser" and events[1]["text"] == "PROMPT-2 keep the old API"
         assert events[0]["ts"] == s_main[len(noise) + 1 + len(tags)]["timestamp"]
@@ -492,11 +562,19 @@ def _self_check() -> None:
         two = build_report({"period": period, "fork": period}, 0, None, None)
         assert two["events"] == one["events"] and two["sessions"] == 1, two
 
+        # Reads: Markdown Read calls per file, a fork counted once, paths relative to the top-level.
+        mine = build_report({"main": records, "fork": records}, 0, None, None, "/repo")
+        assert mine["reads"] == [{"path": "knowledge/k.md", "reads": 2, "sessions": 1}], mine["reads"]
+        assert mine["events"][-1]["read_before"] == ["knowledge/k.md"], mine["events"][-1]
+        assert build_report({"main": records}, 0, "2026-12-02", None)["reads"] == [], "reads outside the period"
+
         code, out, _ = run("--project", str(proj), "--json")
         data = json.loads(out)
         assert code == 0 and data["bad_lines"] == 3 and data["sessions"] == 4, data
         assert data["counts"] == {k: all_kinds[k] for k in KINDS}, data["counts"]
-        assert all(set(e) == {"session", "ts", "kind", "text", "reason", "prev", "turn"} for e in data["events"])
+        assert all(set(e) == {"session", "ts", "kind", "text", "reason", "prev", "turn", "read_before"}
+                   for e in data["events"])
+        assert data["reads"] == [{"path": "/repo/knowledge/k.md", "reads": 2, "sessions": 1}], data["reads"]
         assert {e["session"] for e in data["events"]} == {"main", "loop", "period", "old"}
         assert [e["reason"] for e in data["events"] if e["session"] == "main"] == main_reasons
         assert data["first"][:10] == "2026-11-01" and data["last"][:10] == "2026-12-03"
@@ -510,7 +588,8 @@ def _self_check() -> None:
         assert data["sessions"] == 3 and data["first"][:10] == "2026-12-01" and data["last"][:10] == "2026-12-02"
 
         code, out, _ = run("--project", str(proj))
-        assert code == 0 and "PROMPT-2" in out and "use tabs here" in out, out
+        assert code == 0 and "PROMPT-2" in out and "use tabs here" in out and "Postgres" in out, out
+        assert "read: /repo/knowledge/k.md reads=2 sessions=1" in out, out
         assert "REQ-1" not in out and "LOOP-REQ" not in out, out
         assert all(kind in out for kind in KINDS), out
 
@@ -533,7 +612,7 @@ def main(argv: list[str]) -> int:
     if not argv:
         _self_check()
         return 0
-    parser = argparse.ArgumentParser(prog="sessions.py", description="Candidate human corrections in Claude Code session logs.")
+    parser = argparse.ArgumentParser(prog="sessions.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--project", type=Path, help="session log directory (default: derived from the git top-level)")
     parser.add_argument("--since", type=_date, help="first UTC date to keep, YYYY-MM-DD")
     parser.add_argument("--until", type=_date, help="last UTC date to keep, YYYY-MM-DD")
@@ -550,8 +629,9 @@ def main(argv: list[str]) -> int:
         print(f"{project}: no such session log directory; pass --project DIR (a directory under ~/.claude/projects)",
               file=sys.stderr)
         return 2
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
     sessions, bad_lines = load_project(project, args.since)
-    report = build_report(sessions, bad_lines, args.since, args.until)
+    report = build_report(sessions, bad_lines, args.since, args.until, top.stdout.strip() if top.returncode == 0 else None)
     print(render_json(report) if args.json else render_text(report))
     return 0
 
