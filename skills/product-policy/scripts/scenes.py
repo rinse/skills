@@ -178,7 +178,7 @@ def extract(logs: list[list[dict]], since: str | None, until: str | None) -> lis
                 if b.get("type") != "tool_result":
                     continue
                 body, tid = text_of(b.get("content")), b.get("tool_use_id")
-                if REJECT in body:
+                if body.lstrip().startswith(REJECT):  # a file or log that quotes the message is not a rejection
                     reason = next((body.split(m, 1)[1].strip() for m in REASONS if m in body), "")
                     if reason:
                         reply(reason)
@@ -338,6 +338,10 @@ def self_check() -> None:
            answered("call-aaaa1", 1, "", toolUseResult={"answers": {"Q1?": "B"}}),
            ask("call-aaaa2", 1, "Q2?", ["X, Y", "Z", "W"], True),
            answered("call-aaaa2", 1, 'Your questions have been answered: "Q2?"="X, Y, W". You can now continue.'),
+           {"type": "user", "timestamp": "2026-01-01T00:01:30Z", "uuid": "quoted", "message": {"content": [
+               {"type": "tool_result", "tool_use_id": "x", "content": f'R = "{REJECT}" # {REASONS[0]} nothing'}]}},
+           {"type": "user", "timestamp": "2026-01-01T00:01:40Z", "uuid": "refused", "message": {"content": [
+               {"type": "tool_result", "tool_use_id": "y", "is_error": True, "content": f"{REJECT}. {REASONS[0]}\nuse B"}]}},
            typed("no, smaller", 1)]
     new = [typed("next", 5), ask("call-bbbb1", 5, "Q3?", ["A（推奨）", "B"]),
            answered("call-bbbb1", 5, "", toolUseResult={"answers": {"Q3?": "A（推奨）"}}),
@@ -351,7 +355,7 @@ def self_check() -> None:
     assert q1["options"][q1["answer"]["recommended"]]["label"] == "A", "the mark is removed"
     assert picked(q2) == {"X, Y", "W"} and q2["answer"]["text"] == ""
     assert q1["context"] == "context call-aaaa1" and q1["request"] == "build it"
-    assert [r["reply"] for r in replies] == ["no, smaller"]
+    assert [r["reply"] for r in replies] == ["use B", "no, smaller"], "only a real rejection is a reply"
     assert len(extract([old, new], "2026-01-02", None)) == 1
     with tempfile.TemporaryDirectory() as d:
         summary = write_out(Path(d), groups, False, 3)
