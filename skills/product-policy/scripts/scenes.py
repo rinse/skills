@@ -18,8 +18,10 @@ An answer has choices (indexes into options), text (free-form answer or notes), 
 null) and followed (true/false, null when no option was recommended).
 A reply is a prompt typed after the first one, or the reason given for rejecting a tool call, with the
 assistant text before it.
-The newest sessions, holding about a third of the scenes, are held out; a session is never split unless
-it is the only one, in which case its question calls are. Records copied into several logs by resuming or
+The newest sessions, holding about a third of the scenes, are held out; a session that would hold out more
+than half is divided between its question calls. With fewer than MIN_SPLIT scenes nothing is held out, as
+with --no-split: only material.json is written. The running session ($CLAUDE_CODE_SESSION_ID) is not read,
+since its questions are about writing the policy. Records copied into several logs by resuming or
 forking a session count once, in the oldest one.
 
 score compares runs {id: {"choices": [int], "ask": bool, ...}} with the answers. Runs are right when more
@@ -50,6 +52,8 @@ REASONS = ("the user said:", "The user provided the following reason for the rej
 NOT_PROMPT = ("<command-", "<local-command", "<system-reminder>", "<task-notification>", "<bash-",
               "[Request interrupted by user", "This session's worker process was restarted")
 CONTEXT_MAX = 2000
+REPLY_CONTEXT_MAX = 800
+MIN_SPLIT = 15  # a third of it is 5 held-out scenes
 
 
 def die(message: str) -> None:
@@ -165,7 +169,7 @@ def extract(logs: list[list[dict]], since: str | None, until: str | None) -> lis
 
             def reply(text: str) -> None:
                 if keep and uid not in seen:
-                    group["replies"].append({"ts": ts, "context": context[-CONTEXT_MAX:], "reply": text[:CONTEXT_MAX]})
+                    group["replies"].append({"ts": ts, "context": context[-REPLY_CONTEXT_MAX:], "reply": text[:CONTEXT_MAX]})
                 seen.add(uid)
 
             for b in blocks:
@@ -198,33 +202,36 @@ def extract(logs: list[list[dict]], since: str | None, until: str | None) -> lis
     return sorted(groups, key=lambda g: g["ts"])
 
 
+def by_call(group: dict) -> list[dict]:
+    """Divide a group into one per question call, each with the replies that follow it."""
+    parts = [{"ts": c[0]["ts"], "calls": [c], "replies": []} for c in group["calls"]]
+    for rep in group["replies"]:
+        next((p for p in reversed(parts) if p["ts"] <= rep["ts"]), parts[0])["replies"].append(rep)
+    return parts
+
+
 def split(groups: list[dict]) -> tuple[list[dict], list[dict]]:
-    """Hold out the newest groups with about a third of the scenes."""
-    with_scenes = [g for g in groups if g["calls"]]
-    if len(with_scenes) == 1:
-        only = with_scenes[0]
-        parts = [{"ts": c[0]["ts"], "calls": [c], "replies": []} for c in only["calls"]]
-        for rep in only["replies"]:
-            next((p for p in reversed(parts) if p["ts"] <= rep["ts"]), parts[0])["replies"].append(rep)
-        groups = sorted([g for g in groups if g is not only] + parts, key=lambda g: g["ts"])
-    total = sum(len(c) for g in groups for c in g["calls"])
-    held, count = len(groups), 0
-    while held > 1 and count < total / 3:
-        size = sum(len(c) for c in groups[held - 1]["calls"])
-        if count and count + size > total / 2:
-            break
-        held, count = held - 1, count + size
-    # The material keeps at least one group with scenes.
-    if not any(g["calls"] for g in groups[:held]):
-        held = len(groups)
-    return groups[:held], groups[held:]
+    """Hold out the newest groups with about a third of the scenes, or nothing when there are too few."""
+    size = lambda g: sum(len(c) for c in g["calls"])
+    total = sum(map(size, groups))
+    if total < MIN_SPLIT:
+        return groups, []
+    material, held, count = list(groups), [], 0
+    while count < total / 3:
+        g = material.pop()
+        if count + size(g) > total / 2 and len(g["calls"]) > 1:
+            material += by_call(g)
+            continue
+        held.insert(0, g)
+        count += size(g)
+    return material, held
 
 
 def flat(groups: list[dict]) -> tuple[list[dict], list[dict]]:
     return [s for g in groups for c in g["calls"] for s in c], [r for g in groups for r in g["replies"]]
 
 
-def write_out(out: Path, groups: list[dict], no_split: bool) -> str:
+def write_out(out: Path, groups: list[dict], no_split: bool, logs: int) -> str:
     material, held = (groups, []) if no_split else split(groups)
     scenes, replies = flat(material)
     check, held_replies = flat(held)
@@ -234,15 +241,25 @@ def write_out(out: Path, groups: list[dict], no_split: bool) -> str:
         (out / name).write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
     dump("material.json", {"scenes": scenes, "replies": replies})
-    if not no_split:
+    for name in ("check.json", "answers.json"):
+        (out / name).unlink(missing_ok=True)
+    if check:
         dump("check.json", {"scenes": [{**{k: v for k, v in s.items() if k != "answer"},
                                         "has_recommendation": s["answer"]["recommended"] is not None} for s in check]})
         dump("answers.json", {"scenes": {s["id"]: s["answer"] for s in check}, "replies": held_replies})
-    rec = [s["answer"]["followed"] for s in scenes + check if s["answer"]["followed"] is not None]
-    return (f"sessions {len(groups) if groups else 0}\n"
-            f"material {len(scenes)} scenes, {len(replies)} replies\n"
-            f"check {len(check)} scenes, {len(held_replies)} replies\n"
-            f"followed the recommendation {sum(rec)}/{len(rec)}")
+
+    def followed(part: list[dict]) -> str:
+        rec = [s["answer"]["followed"] for s in part if s["answer"]["followed"] is not None]
+        return f"recommendation followed {sum(rec)}/{len(rec)}"
+
+    lines = [f"logs {logs}, of which {len(groups)} hold scenes or replies",
+             f"all {len(scenes + check)} scenes, {len(replies + held_replies)} replies, {followed(scenes + check)}"]
+    if check:
+        lines += [f"material {len(scenes)} scenes, {len(replies)} replies",
+                  f"check {len(check)} scenes, {len(held_replies)} replies"]
+    else:
+        lines.append("nothing held out: everything is in material.json")
+    return "\n".join(lines)
 
 
 def score(answers: dict, with_: list[dict], without: list[dict]) -> str:
@@ -298,6 +315,7 @@ def load_json(path: str) -> dict:
 
 
 def self_check() -> None:
+    global MIN_SPLIT
     def ask(tid: str, day: int, question: str, labels: list[str], multi: bool = False) -> dict:
         return {"type": "assistant", "timestamp": f"2026-01-{day:02}T00:00:00Z", "message": {"content": [
             {"type": "text", "text": f"context {tid}"},
@@ -331,8 +349,11 @@ def self_check() -> None:
     assert [r["reply"] for r in replies] == ["no, smaller"]
     assert len(extract([old, new], "2026-01-02", None)) == 1
     with tempfile.TemporaryDirectory() as d:
-        summary = write_out(Path(d), groups, False)
-        assert "followed the recommendation 1/2" in summary, summary
+        summary = write_out(Path(d), groups, False, 3)
+        assert "logs 3, of which 2" in summary and "recommendation followed 1/2" in summary, summary
+        assert "nothing held out" in summary and not (Path(d) / "check.json").exists(), "too few to split"
+        MIN_SPLIT = 4
+        write_out(Path(d), groups, False, 3)
         check = (Path(d) / "check.json").read_text(encoding="utf-8")
         assert "answer" not in check and "推奨" not in check and "Q3?" in check and "Q1?" not in check
         answers = load_json(str(Path(d) / "answers.json"))
@@ -345,8 +366,13 @@ def self_check() -> None:
     assert verdict({"recommended": 1, "followed": False}, [hit, hit, miss], []) == "fixed"
     assert verdict({"recommended": 0, "followed": True}, [hit, miss, miss], []) == "broken"
     assert verdict({"recommended": None, "followed": None}, [miss], [miss]) == "wrong"
-    material, held = split(extract([old], None, None))
-    assert len(flat(material)[0]) == 1 and len(flat(held)[0]) == 1, "a lone session is split by call"
+    MIN_SPLIT = 15
+    sized = lambda day, n: {"ts": str(day), "replies": [], "calls": [[{"ts": f"{day}{i:02}"}] for i in range(n)]}
+    for sizes in ([15], [2, 2, 0, 12, 1], [8, 4, 3], [1, 1, 20]):
+        material, held = split([sized(day, n) for day, n in enumerate(sizes, 1)])
+        kept, out = len(flat(material)[0]), len(flat(held)[0])
+        assert kept + out == sum(sizes) and sum(sizes) / 3 <= out <= sum(sizes) / 2, (sizes, kept, out)
+        assert max(s["ts"] for s in flat(material)[0]) < min(s["ts"] for s in flat(held)[0]), "the newest are held out"
     assert split([]) == ([], [])
     print("ok")
 
@@ -381,8 +407,9 @@ def main(argv: list[str]) -> int:
     for d in dirs:
         if not d.is_dir():
             die(f"no log directory {d}; pass the right one with --project")
-    logs = [read_log(p) for d in dirs for p in sorted(d.glob("*.jsonl"))]
-    print(write_out(args.out, extract(logs, args.since, args.until), args.no_split))
+    running = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    logs = [read_log(p) for d in dirs for p in sorted(d.glob("*.jsonl")) if p.stem != running]
+    print(write_out(args.out, extract(logs, args.since, args.until), args.no_split, len(logs)))
     return 0
 
 
