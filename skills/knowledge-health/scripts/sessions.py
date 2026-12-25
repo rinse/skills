@@ -14,7 +14,7 @@ Events per session (one file), in log order:
     request      the first prompt the human typed in the session
     prompt       every later prompt the human typed
     interrupt    a user message containing "[Request interrupted by user"
-    tool_reject  a tool result containing "The user doesn't want to proceed with this tool use";
+    tool_reject  a tool result beginning with "The user doesn't want to proceed with this tool use";
                  reason is the text after "the user said:" or
                  "The user provided the following reason for the rejection:"
     question     an AskUserQuestion call the human answered; text is its questions joined by " / ",
@@ -187,7 +187,7 @@ def extract_events(session: str, records: list[dict]) -> list[dict]:
             if not (isinstance(b, dict) and b.get("type") == "tool_result"):
                 continue
             body = _text(b.get("content"))
-            if REJECT in body:
+            if body.lstrip().startswith(REJECT):
                 emit("tool_reject", ts, body, rejection_reason(body))
             elif b.get("tool_use_id") in asked and not b.get("is_error"):
                 answers = body
@@ -393,7 +393,7 @@ def _self_check() -> None:
     s_main = noise + [user("META-TEXT", isMeta=True)] + [user(tag + "x") for tag in tags] + [
         user("REQ-1 add a parser"),
         think("SECRET-THOUGHT"), say("I will read   the file\nfirst."), call("Read", {"file_path": "a.py"}),
-        result("1\tprint()"), say("Done."),
+        result("1\tprint()\n2\t# " + said), say("Done."),  # a file that quotes a rejection is not one
         typed("PROMPT-2 keep the old API"),
         user("COMPACT-TEXT", isCompactSummary=True),
         user("SIDE-TEXT", isSidechain=True), call("SideTool", {}, isSidechain=True),
