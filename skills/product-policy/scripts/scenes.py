@@ -29,6 +29,8 @@ than half of them chose exactly the user's options. The baseline is the recommen
 the time; a scene without one needs --without runs, solved without the policy. Verdicts, baseline -> with
 the policy: fixed (wrong -> right), same (right -> right), broken (right -> wrong), wrong (wrong -> wrong),
 judge (answered in free text; compare by reading).
+The last line counts the scenes most runs decided themselves, right or wrong, and those most runs passed to
+the user ("ask": true); judge scenes are left out of all three.
 
 Exit 0 on success, 2 on usage errors or unreadable input.
 """
@@ -268,7 +270,7 @@ def score(answers: dict, with_: list[dict], without: list[dict]) -> str:
         return hits * 2 > len(runs), hits
 
     lines, count = [], {}
-    base = policy = asks = 0
+    base = policy = passed = decided = 0
     for sid, a in answers["scenes"].items():
         from_record = a["recommended"] is not None
         if not (a["text"] or from_record or without):
@@ -276,7 +278,6 @@ def score(answers: dict, with_: list[dict], without: list[dict]) -> str:
         missing = sum(sid not in run for run in with_ + ([] if from_record else without))
         note = f"  missing in {missing} runs" if missing else ""
         ask = sum(bool((run.get(sid) or {}).get("ask")) for run in with_)
-        asks += ask * 2 > len(with_)
         note += f"  ask {ask}/{len(with_)}" + (" (user followed the recommendation)" if a.get("followed") else "") if ask else ""
         if a["text"]:
             verdict, detail = "judge", ""
@@ -284,14 +285,18 @@ def score(answers: dict, with_: list[dict], without: list[dict]) -> str:
             b, bh = (a["followed"], 0) if from_record else right(without, sid, a["choices"])
             p, ph = right(with_, sid, a["choices"])
             base, policy = base + b, policy + p
+            if ask * 2 > len(with_):
+                passed += 1
+            else:
+                decided += p
             verdict = {(0, 1): "fixed", (1, 1): "same", (1, 0): "broken", (0, 0): "wrong"}[(int(b), int(p))]
             detail = ("  recommendation " + ("followed" if b else "rejected") if from_record
                       else f"  without {bh}/{len(without)}") + f"  with {ph}/{len(with_)}"
         count[verdict] = count.get(verdict, 0) + 1
         lines.append(f"{sid}  {verdict}{detail}{note}")
     scored = sum(n for v, n in count.items() if v != "judge")
-    lines.append(f"right: baseline {base}/{scored}, with the policy {policy}/{scored}; judge {count.get('judge', 0)}; "
-                 f"would ask the user {asks}/{len(answers['scenes'])}")
+    lines.append(f"right: baseline {base}/{scored}, with the policy {policy}/{scored}; judge {count.get('judge', 0)}")
+    lines.append(f"decided right {decided}, decided wrong {scored - passed - decided}, passed to the user {passed}")
     return "\n".join(lines)
 
 
@@ -366,6 +371,9 @@ def self_check() -> None:
     assert verdict({"recommended": 1, "followed": False}, [hit, hit, miss], []) == "fixed"
     assert verdict({"recommended": 0, "followed": True}, [hit, miss, miss], []) == "broken"
     assert verdict({"recommended": None, "followed": None}, [miss], [miss]) == "wrong"
+    three = {"scenes": {s: {"text": "", "choices": [0], "recommended": 1, "followed": False} for s in "abc"}}
+    run = {"a": {"choices": [0]}, "b": {"choices": [1]}, "c": {"choices": [0], "ask": True}}
+    assert score(three, [run], []).endswith("decided right 1, decided wrong 1, passed to the user 1")
     MIN_SPLIT = 15
     sized = lambda day, n: {"ts": str(day), "replies": [], "calls": [[{"ts": f"{day}{i:02}"}] for i in range(n)]}
     for sizes in ([15], [2, 2, 0, 12, 1], [8, 4, 3], [1, 1, 20]):
