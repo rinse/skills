@@ -59,7 +59,7 @@ timestamp: 2026-12-26T15:10:00Z
 [1] `skills/gh-release/SKILL.md`, `skills/gh-pr-create/SKILL.md`, `skills/concurrent-dev/SKILL.md`, `skills/knowledge-maintenance/SKILL.md`, `skills/git-init/SKILL.md` の本文。
 [2] 公式の設計原則: [スキル執筆のベストプラクティス](/agent-skills/authoring-best-practices.md)
 
-[^kh-judgment-section-only-what]: `skills/skill-creator/SKILL.md#SKILL.md の書き方` expect "何を判断するかだけ" expect "別の章に分けて書く" external verified 901175b6d21f b0a973f1.e633ac
+[^kh-judgment-section-only-what]: `skills/skill-creator/SKILL.md#SKILL.md の書き方` expect "何を判断するかだけ" expect "別の章に分けて書く" external verified 8fc9bbac4e32 5a3d6e58.e633ac
 [^kh-judgment-gh-release]: `skills/gh-release/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 f467b204.24f20b
 [^kh-judgment-gh-pr-create]: `skills/gh-pr-create/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 359bd909.6adc0b
 [^kh-judgment-concurrent-dev]: `skills/concurrent-dev/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 1ba45cc7.3a218e
