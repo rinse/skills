@@ -4,7 +4,7 @@ title: Skill フォーマットと段階的開示
 description: SKILL.md の構造、frontmatter の必須/任意フィールドと制限値、そして metadata/instructions/resources の3層からなる段階的開示（progressive disclosure）モデル。
 resource: https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview
 tags: [agent-skills, spec, frontmatter, progressive-disclosure]
-timestamp: 2026-06-18T00:00:00Z
+timestamp: 2026-12-26T00:00:00Z
 ---
 
 Agent Skills の最小仕様と、コンテキストを節約する核心の仕組み「段階的開示」。本リポジトリの執筆規約（[スキル執筆の規約](/this-repo/skill-authoring-conventions.md)）はこの仕様の上に乗っている。
@@ -42,9 +42,11 @@ Skill の内容は 3 種類あり、それぞれ**異なるタイミングでロ
 
 ## 本リポジトリでの実例
 
-`okf-knowledge` がこの 3 層を体現している。SKILL.md（Level 2）は「何をどの粒度で concept にするか」の判断に集中させ、OKF の書式仕様は `references/okf-spec.md`（Level 3）に分けて、書式が必要になった局面でのみ読ませる。`inspect-web-traffic` も同様に、エスカレーション時の手順を `references/escalation.md` に分けている。詳細は [スキル執筆の規約](/this-repo/skill-authoring-conventions.md) と [ベストプラクティス](/agent-skills/authoring-best-practices.md)。
+`knowledge-maintenance` がこの 3 層を体現している。SKILL.md（Level 2）は「knowledge として明示するか、コードに任せるか」の判断に集中させ、書き方と評価の手順は `references/`（Level 3）に分けて、必要になった局面でのみ読ませる。[^kh-levels-knowledge-maintenance]`inspect-web-traffic` も同様に、エスカレーション時の手順を `references/escalation.md` に分けている。詳細は [スキル執筆の規約](/this-repo/skill-authoring-conventions.md) と [ベストプラクティス](/agent-skills/authoring-best-practices.md)。
 
 # Citations
 
 [1] Agent Skills Overview（platform docs）: https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview
 [2] Equipping agents for the real world with Agent Skills（engineering blog）: https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills
+
+[^kh-levels-knowledge-maintenance]: `skills/knowledge-maintenance/SKILL.md` expect "references/writing.md" expect "references/evaluation.md" verified 478a95a54ebd 26fe1f92.6ac4d6

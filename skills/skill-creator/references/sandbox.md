@@ -24,7 +24,7 @@
 {
   "repo": "../target-repo",
   "exclude": ["AGENTS.md", "CLAUDE.md", "knowledge/"],
-  "skills": ["../skills/knowledge-health"],
+  "skills": ["../skills/knowledge-maintenance"],
   "prompt": "このリポジトリのドキュメントのスコアを出して",
   "token_file": "~/.config/claude-sandbox/token.env",
   "out": "./out/trial-1"

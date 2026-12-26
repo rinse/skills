@@ -9,6 +9,8 @@
 - PR・Issue・タグなど外向きの操作を扱うスキルを書くときは [外向き操作の安全則](knowledge/this-repo/external-action-safety.md)
 - SKILL.md の仕様上の制限を確認するときは [Skill フォーマットと段階的開示](knowledge/agent-skills/skill-format-and-loading.md)
 
+コードを変えたとき、または利用者の返答やレビューで自分の案や既存の決定が覆ったときは、コミットの前に knowledge-maintenance スキルで、関係する knowledge を書き直す。
+
 検証は `uv run scripts/validate_skills.py`。
 
 ## 既存のファイルを編集の際は、過去の版への言及をなくす

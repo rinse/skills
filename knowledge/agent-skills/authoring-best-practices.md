@@ -4,7 +4,7 @@ title: スキル執筆のベストプラクティス
 description: Agent Skills 公式が示す、eval 駆動の開発（文脈を共有しない試行）・規則への理由の添付・スケール時のファイル分割・code と reference の使い分け・description の質・実使用の観測といった執筆指針。
 resource: https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills
 tags: [agent-skills, best-practices, authoring]
-timestamp: 2026-11-19T00:00:00Z
+timestamp: 2026-12-26T00:00:00Z
 ---
 
 Anthropic 公式が示すスキル執筆の指針。本リポジトリの [スキル設計の思想](/this-repo/skill-design-philosophy.md) はこれらを具体化したものとして読める。
@@ -23,7 +23,7 @@ representative なタスクで Agent を走らせ、**詰まる／文脈が足�
 
 SKILL.md が肥大化したら、**内容を別ファイルに分けて参照させる**。互いに排他的・併用されにくい文脈はパスを分けて持つと、不要なトークンを読まずに済む。これは段階的開示の Level 3 を活かす書き方（[フォーマットと段階的開示](/agent-skills/skill-format-and-loading.md)）。
 
-本リポジトリでは `okf-knowledge` が書式仕様を `references/okf-spec.md` に分けている好例。逆に単純なスキルは SKILL.md 1 枚に保たれている。
+本リポジトリでは `knowledge-maintenance` が、書き方と評価の手順を `references/` に分けている好例。逆に単純なスキルは SKILL.md 1 枚に保たれている。
 
 # code と reference を区別する
 

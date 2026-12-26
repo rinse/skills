@@ -2,51 +2,63 @@
 """Check that knowledge files still match the code their claims cite.
 
 A claim in the knowledge (by default AGENTS.md, CLAUDE.md, knowledge/**/*.md and docs/**/*.md) ends with a footnote
-reference `[^kh-<label>]`. The definition line names the code it rests on:
+reference `[^kh-<label>]`. The definition, written on one line, names the code it rests on:
 
-    [^kh-<label>]: `<anchor>` [`<anchor>` ...] [expect "<text>"]... [reject "<text>"]... [premise] [verified <sha12> <digest>]
+    [^kh-<label>]: `<anchor>` [`<anchor>` ...] [expect "<text>"]... [reject "<text>"]... [premise] [edge] [derived]
+        [external] [verified <sha12> <digest>]
 
 premise marks the premise that a decision's stated reason rests on; premises are counted apart from the other claims.
+edge marks a relation between its anchored nodes that the code does not express. A comment in each anchored file carries the
+same `[^kh-<label>]`, so whoever edits one node sees the other. Files that hold no comments (.json, .ipynb, .csv, .tsv) are exempt.
+derived marks a result computed from the code; its anchors are the inputs of that computation.
+external marks knowledge whose ground lies outside the repository; its anchors are the code to review when it changes.
 
     `path`          the whole file (`path/` is the directory's file list)
     `path#Heading`  a Markdown section, up to the next heading of the same or a shallower level
     `path::symbol`  a definition, up to the next non-empty line indented the same or less
 
-Knowledge is read from the working tree; anchors are read at --rev (default HEAD).
+Knowledge is read from the working tree. scan, stamp and diff read anchors from the working tree too, uncommitted and
+untracked files included, unless --rev names a revision; signals and strip read --rev (default HEAD).
 
 Usage:
-    python3 kh.py scan [--rev REV] [--since REV] [--json] [PATH ...]
+    python3 knowledge-health.py scan [--rev REV] [--since REV] [--json] [PATH ...]
         judge each claim VALID, SUSPECT, INVALID or UNVERIFIED, and list orphan and
         undefined footnotes, inline code and links whose target left the code (dead refs),
         and lines that repeat README*.md, docs/**/*.md or other knowledge (duplicates).
-        --since REV keeps the claims whose anchor files or knowledge file changed in
-        REV..rev, and takes REV as the baseline for dead refs.
-        Exits 1 if a claim or premise is INVALID or a dead ref is found, else 0.
-    python3 kh.py stamp [--rev REV] FILE LABEL [LABEL ...]
-        record `verified <sha12> <digest>` at REV on each label's definition line;
-        every other byte of FILE stays. Exits 1 if a label could not be stamped.
-    python3 kh.py diff [--rev REV] FILE LABEL
-        show each anchor of LABEL, its range at REV, and its changes since the recorded sha
-    python3 kh.py signals [--rev REV] [--json] [PATH ...]
+        Also list nodes of an edge without its comment (unmarked), comments whose edge does not
+        anchor that file (stray), and labels defined in several files (label_clash).
+        --since REV keeps the claims whose anchor files or knowledge file changed since REV,
+        takes REV as the baseline for dead refs, and lists the sections that cite a changed
+        file without a claim anchored to it (cites_changed). `scan --since HEAD` shows the
+        knowledge that uncommitted changes touch.
+        Exits 1 if a claim or premise is INVALID or a dead ref, unmarked or stray is found, else 0.
+    python3 knowledge-health.py stamp [--rev REV] FILE LABEL [LABEL ...]
+        record `verified <sha12> <digest>` on each label's definition line (sha12 is REV, or HEAD
+        when the working tree is read); every other byte of FILE stays. Exits 1 if a label could not be stamped.
+    python3 knowledge-health.py diff [--rev REV] FILE LABEL
+        show each anchor of LABEL, its range, and its changes since the recorded sha
+    python3 knowledge-health.py signals [--rev REV] [--json] [PATH ...]
         read the last 2000 non-merge commits up to REV and report: implicit coupling (pairs of files changed
-        together in 3+ commits with confidence 0.5+, where neither file names the other and the knowledge does
-        not name both; commits touching more than 30 files are skipped), the truck factor and the directories
+        together in 3+ commits with confidence 0.5+, where neither file names the other and no claim anchors
+        both; commits touching more than 30 files are skipped), the truck factor and the directories
         one author owns that the knowledge does not name, lines added and deleted per knowledge file, and the
         knowledge sections ranked by the commits since their file last changed that touched a path they cite
-        (1 each) or a file coupled with one (its confidence).
-    python3 kh.py strip [--rev REV] DEST [PATH ...]
+        (1 each) or a file coupled with one (its confidence). In a shallow clone it says so first: the counts then
+        cover the fetched commits only.
+    python3 knowledge-health.py strip [--rev REV] DEST [PATH ...]
         write the tree at REV without the knowledge files into DEST (absent or empty) as the only commit of a
         new repository, so that nothing reachable from DEST holds the knowledge.
-    python3 kh.py
+    python3 knowledge-health.py
         run the self-check
 
-LABEL is the part after `kh-`. PATH and FILE are relative to the current directory.
+LABEL is the part after `kh-`; a leading `kh-` is dropped. PATH and FILE are relative to the current directory.
 Usage errors exit 2.
 """
 
 from __future__ import annotations
 
 import argparse
+import atexit
 import contextlib
 import hashlib
 import io
@@ -54,14 +66,18 @@ import json
 import os
 import posixpath
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
 from urllib.parse import unquote
 
-SUMMARY_KEYS = ("files", "claims", "VALID", "SUSPECT", "INVALID", "UNVERIFIED", "premises", "premises_flagged",
-                "orphan", "undefined", "dead_refs", "duplicates")
+SUMMARY_KEYS = ("files", "claims", "derived", "external", "VALID", "SUSPECT", "INVALID", "UNVERIFIED", "premises", "premises_flagged",
+                "orphan", "undefined", "dead_refs", "duplicates", "unmarked", "stray", "label_clash")
+WORKTREE = "WORKTREE"  # the --rev default of scan, stamp and diff
+NO_COMMENTS = (".json", ".ipynb", ".csv", ".tsv")
+_ENV: dict[str, str] = {}  # added to git's environment once snapshot() keeps objects outside the repository
 
 
 def _sh(root: str, *args: str) -> subprocess.CompletedProcess:
@@ -71,7 +87,7 @@ def _sh(root: str, *args: str) -> subprocess.CompletedProcess:
     elif args[0] == "grep":
         cmd.append("--no-color")
     return subprocess.run(cmd + list(args[1:]), cwd=root, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace")
+                          encoding="utf-8", errors="replace", env={**os.environ, **_ENV})
 
 
 def git(root: str, *args: str) -> str:
@@ -81,6 +97,36 @@ def git(root: str, *args: str) -> str:
     if p.returncode:
         raise RuntimeError(f"git {' '.join(args)} failed: {p.stderr.strip()}")
     return p.stdout
+
+
+def snapshot(root: str) -> str:
+    """The working tree, untracked files that are not ignored included, as a commit on top of HEAD; HEAD's sha when nothing
+    differs. The index is a copy and the new objects go to a temporary directory removed at exit, so the repository stays
+    as it was."""
+    head = git(root, "rev-parse", "--verify", "HEAD^{commit}").strip()
+    if not git(root, "status", "--porcelain", "--untracked-files=all").strip():
+        return head
+    tmp = tempfile.mkdtemp(prefix="kh-")
+    atexit.register(shutil.rmtree, tmp, ignore_errors=True)
+    path = {k: os.path.join(root, git(root, "rev-parse", "--git-path", k).strip()) for k in ("index", "objects")}
+    index = os.path.join(tmp, "index")
+    if os.path.exists(path["index"]):
+        shutil.copy2(path["index"], index)
+    objects = os.path.join(tmp, "objects")
+    os.mkdir(objects)
+    others = [path["objects"], *filter(None, [os.environ.get("GIT_ALTERNATE_OBJECT_DIRECTORIES")])]
+    _ENV.update(GIT_OBJECT_DIRECTORY=objects, GIT_ALTERNATE_OBJECT_DIRECTORIES=os.pathsep.join(others))
+    env = {**os.environ, **_ENV, "GIT_INDEX_FILE": index}
+    env.update({f"GIT_{who}_{k}": v for who in ("AUTHOR", "COMMITTER") for k, v in (("NAME", "kh"), ("EMAIL", "kh@example.invalid"))})
+
+    def run(*args: str) -> str:
+        p = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+        if p.returncode:
+            raise RuntimeError(f"git {' '.join(args)} failed: {p.stderr.strip()}")
+        return p.stdout.strip()
+
+    run("add", "-A", "--", ".")
+    return run("commit-tree", run("write-tree"), "-p", head, "-m", "working tree")
 
 
 def _lines(text: str) -> list[str]:
@@ -102,7 +148,7 @@ _FENCE = re.compile(r"^\s*(```|~~~)")
 _HEAD = re.compile(r"^\s{0,3}#{1,6}\s")
 _LIST = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 _TOKEN = re.compile(r'`([^`]*)`|\b(expect|reject)\s+"((?:[^"\\]|\\.)*)"|\bverified\s+([0-9a-f]{12})\s+([0-9a-f]{8}\.[0-9a-f]{6})'
-                    r'|\b(premise)\b')
+                    r'|\b(premise|edge|derived|external)\b')
 
 
 def _content_lines(text: str):
@@ -125,13 +171,14 @@ def _content_lines(text: str):
 
 
 def parse_definition(line: str) -> dict | None:
-    """`[^kh-...]:` line -> {"label", "anchors": [spec], "expect": [text], "reject": [text], "premise": bool,
-    "verified": (sha12, digest) | None}, else None.
+    """`[^kh-...]:` line -> {"label", "anchors": [spec], "expect": [text], "reject": [text], "premise": bool, "edge": bool,
+    "derived": bool, "external": bool, "verified": (sha12, digest) | None}, else None.
     label excludes `kh-`; anchors are the backquoted specs; `\\"` inside a quoted text is a quote."""
     m = _DEF.match(line.rstrip("\r\n"))
     if not m:
         return None
-    d = {"label": m.group(1), "anchors": [], "expect": [], "reject": [], "premise": False, "verified": None}
+    d = {"label": m.group(1), "anchors": [], "expect": [], "reject": [], "premise": False, "edge": False, "derived": False,
+         "external": False, "verified": None}
     for t in _TOKEN.finditer(m.group(2)):
         if t.group(1) is not None:
             d["anchors"].append(t.group(1))
@@ -140,7 +187,7 @@ def parse_definition(line: str) -> dict | None:
         elif t.group(4):
             d["verified"] = (t.group(4), t.group(5))
         else:
-            d["premise"] = True
+            d[t.group(6)] = True
     return d
 
 
@@ -425,23 +472,31 @@ def count_tokens(root: str, rev: str, tokens: list[str], exclude: list[str]) -> 
     return counts
 
 
-def dead_refs(root: str, files: list[str], rev: str = "HEAD", since: str | None = None) -> list[dict]:
+def dead_refs(root: str, files: list[str], rev: str = "HEAD", since: str | None = None, base: str | None = None) -> list[dict]:
     """Refs of each file counted > 0 at snap and 0 at rev -> [{"file", "line", "token", "snap", "snap_count"}].
-    snap is since, or `git log -1 --format=%H rev -- file`; a file without snap is skipped. Code tokens use count_tokens
-    with every one of `files` excluded; a link counts 1 when its link_target exists at that revision, else 0."""
+    snap is since, or `git log -1 --format=%H base -- file` (base defaults to rev; pass HEAD when rev is a snapshot(), which
+    would otherwise be the last commit of every edited file); a file without snap is skipped. Code tokens use count_tokens
+    with every one of `files`, and at snap the default knowledge files gone by rev (moved or deleted), excluded; a link counts 1 when its link_target exists at that revision, else 0."""
     per_file = []
     for f in files:
         if not os.path.isfile(os.path.join(root, f)):
             continue
-        snap = since or git(root, "log", "-1", "--format=%H", rev, "--", f).strip()
+        snap = since or git(root, "log", "-1", "--format=%H", base or rev, "--", f).strip()
         if snap:
             per_file.append((f, snap, extract_refs(_slurp(root, f))))
     codes = [r["token"] for _, _, refs in per_file for r in refs if r["kind"] == "code"]
     at_rev = count_tokens(root, rev, codes, files)
     at_snap: dict[str, dict[str, int]] = {}
+
+    def knowledge_at(r: str) -> set[str]:
+        return {p for p in git(root, "ls-tree", "-r", "--name-only", r).splitlines()
+                if p in ("AGENTS.md", "CLAUDE.md") or p.startswith(("knowledge/", "docs/")) and p.endswith(".md")}
+
+    held = knowledge_at(rev)
     for snap in {s for _, s, _ in per_file}:
         at_snap[snap] = count_tokens(
-            root, snap, [r["token"] for _, s, refs in per_file if s == snap for r in refs if r["kind"] == "code"], files)
+            root, snap, [r["token"] for _, s, refs in per_file if s == snap for r in refs if r["kind"] == "code"],
+            files + sorted(knowledge_at(snap) - held))
 
     def exists(r: str, path: str) -> int:
         return int(_sh(root, "cat-file", "-e", f"{r}:{path}").returncode == 0)
@@ -487,6 +542,90 @@ def find_duplicates(targets: dict[str, str], others: dict[str, str]) -> list[dic
     return out
 
 
+# --- edges and citations of changed files -------------------------------------------
+
+
+def definitions(files: dict[str, str]) -> list[dict]:
+    """Every definition outside fenced code of {file: text} -> parse_definition()'s dict plus "file" and "line"."""
+    out = []
+    for f, text in files.items():
+        fence = False
+        for no, line in enumerate(_lines(text), 1):
+            if _FENCE.match(line):
+                fence = not fence
+            d = None if fence else parse_definition(line)
+            if d:
+                out.append({**d, "file": f, "line": no})
+    return out
+
+
+def anchored(d: dict, path: str) -> bool:
+    """Whether one of the definition's anchors lies in path, or is a directory holding it."""
+    paths = [parse_anchor(s)[1] for s in d["anchors"]]
+    return any(path == p or (p.endswith("/") and path.startswith(p)) for p in paths)
+
+
+def check_edges(root: str, rev: str, targets: list[str], defs: list[dict]) -> dict:
+    """{"unmarked": [{"file", "line", "label", "path"}], "stray": [{"file", "line", "label"}], "label_clash": [{"label",
+    "files"}]} for defs, the definitions of all knowledge. unmarked: an edge in one of targets whose anchored file exists at
+    rev, can hold comments and does not contain `[^kh-label]`. stray: a `[^kh-label]` at rev outside the knowledge files that no
+    edge definition of that label anchors; in Markdown, a label the file defines itself and fenced and inline code do not count.
+    label_clash: a label defined in 2+ files."""
+    marks: dict[str, list[tuple[int, str]]] = {}
+    known = {d["file"] for d in defs} | set(targets)
+    p = _sh(root, "grep", "-n", "-I", "-z", "-E", r"\[\^kh-[A-Za-z0-9_-]+\]", rev, "--", ".")
+    if p.returncode > 1:
+        raise RuntimeError(f"git grep failed: {p.stderr.strip()}")
+    for row in p.stdout.split("\n"):
+        if row.count("\0") < 2:
+            continue
+        name, no, text = row.split("\0", 2)
+        path = name[len(rev) + 1:]
+        if path not in known:
+            marks.setdefault(path, []).extend((int(no), label) for label in _REF.findall(text))
+    for path in [f for f in marks if f.endswith(".md")]:
+        text = _sh(root, "cat-file", "blob", f"{rev}:{path}").stdout
+        content, own = dict(_content_lines(text)), {d["label"] for d in definitions({path: text})}
+        marks[path] = [(no, label) for no, label in marks[path] if label not in own
+                       and label in _REF.findall(re.sub(r"`[^`]*`", "", content.get(no, "")))]
+    edges = [d for d in defs if d["edge"]]
+    unmarked = []
+    for d in edges:
+        for path in dict.fromkeys(parse_anchor(s)[1] for s in d["anchors"]):
+            if d["file"] in targets and path not in known and not path.endswith(("/", *NO_COMMENTS)) \
+                    and d["label"] not in [label for _, label in marks.get(path, [])] \
+                    and _sh(root, "cat-file", "-e", f"{rev}:{path}").returncode == 0:
+                unmarked.append({"file": d["file"], "line": d["line"], "label": d["label"], "path": path})
+    # this script itself holds footnotes in its self-check, also where a repository carries a copy of the skill
+    stray = [{"file": path, "line": no, "label": label} for path, found in sorted(marks.items())
+             if posixpath.basename(path) != "knowledge-health.py" for no, label in found
+             if not any(d["label"] == label and anchored(d, path) for d in edges)]
+    files: dict[str, list[str]] = {}
+    for d in defs:
+        if d["file"] not in files.setdefault(d["label"], []):
+            files[d["label"]].append(d["file"])
+    clash = [{"label": label, "files": fs} for label, fs in files.items() if len(fs) > 1]
+    return {"unmarked": unmarked, "stray": stray, "label_clash": clash}
+
+
+def cites_changed(texts: dict[str, str], changed: set[str], tracked: list[str]) -> list[dict]:
+    """Sections of {file: text} that cite (cited_paths) a changed file no claim of the section is anchored to
+    -> [{"file", "line", "heading", "paths"}]."""
+    code = [p for p in tracked if p not in texts]
+    out = []
+    for f, text in texts.items():
+        refs, claims = extract_refs(text), extract_claims(text)
+        defs = {d["label"]: d for d in definitions({f: text})}
+        for sec in sections(text):
+            held = [defs[c["label"]] for c in claims if c["line"] in sec["lines"] and c["label"] in defs]
+            cited = cited_paths(f, [r for r in refs if r["line"] in sec["lines"]], code)
+            hits = sorted({p for p in changed if p in code for c in cited if p == c or p.startswith(c + "/")})
+            hits = [p for p in hits if not any(anchored(d, p) for d in held)]
+            if hits:
+                out.append({"file": f, "line": sec["line"], "heading": sec["heading"], "paths": hits})
+    return out
+
+
 # --- subcommands -------------------------------------------------------------------
 
 
@@ -506,12 +645,16 @@ def target_files(root: str, paths: list[str] | None = None) -> list[str]:
     return sorted(found | markdown_under("knowledge") | markdown_under("docs"))
 
 
-def scan(root: str, paths: list[str] | None = None, rev: str = "HEAD", since: str | None = None) -> dict:
-    """{"rev", "since", "summary": {key: int for SUMMARY_KEYS}, "claims", "orphan", "undefined", "dead_refs", "duplicates"}.
-    claims holds every claim, VALID included, as {"file", "line", "label", "claim", "premise", "state", "reasons", "drift"},
+def scan(root: str, paths: list[str] | None = None, rev: str = "HEAD", since: str | None = None,
+         base: str | None = None) -> dict:
+    """{"rev", "since", "summary": {key: int for SUMMARY_KEYS}, "claims", "orphan", "undefined", "dead_refs", "duplicates",
+    "unmarked", "stray", "label_clash", "cites_changed"}; the last is empty without since, and base is passed to dead_refs.
+    claims holds every claim, VALID included, as {"file", "line", "label", "claim", "premise", "edge", "derived", "external", "state",
+    "reasons", "drift"},
     judged from the first reference of each defined label; drift maps each anchor spec to drift() for SUSPECT and INVALID
     claims that have a verified sha (an unresolved heading or symbol counts its whole file), else {}. The summary's claims
-    and state counts leave premises out; premises counts them and premises_flagged those not VALID. orphan and undefined
+    and state counts leave premises out; premises counts them and premises_flagged those not VALID; derived
+    and external count those among claims. orphan and undefined
     are [{"file", "line", "label"}] at the definition and the reference. Duplicates compare the targets with each other and
     with the working tree's README*.md and docs/**/*.md that are not targets."""
     files = target_files(root, paths)
@@ -552,6 +695,7 @@ def scan(root: str, paths: list[str] | None = None, rev: str = "HEAD", since: st
                 for spec, a in zip(d["anchors"], anchors):
                     dr[spec] = drift(root, d["verified"][0], rev, parse_anchor(spec)[1], a["range"] if a else None)
             claims.append({"file": f, "line": c["line"], "label": c["label"], "claim": c["claim"], "premise": d["premise"],
+                           "edge": d["edge"], "derived": d["derived"], "external": d["external"],
                            "state": state, "reasons": reasons, "drift": dr})
         orphan += [{"file": f, "line": no, "label": label} for label, (no, _) in defs.items() if label not in seen]
     others = {}
@@ -559,28 +703,33 @@ def scan(root: str, paths: list[str] | None = None, rev: str = "HEAD", since: st
     for name in sorted(os.listdir(root)):
         if name.startswith("README") and name.endswith(".md") and os.path.isfile(os.path.join(root, name)):
             others[name] = _slurp(root, name)
-    for base, _, names in os.walk(os.path.join(root, "docs")):
+    for folder, _, names in os.walk(os.path.join(root, "docs")):
         for n in sorted(names):
             if n.endswith(".md"):
-                rel = os.path.relpath(os.path.join(base, n), root).replace(os.sep, "/")
+                rel = os.path.relpath(os.path.join(folder, n), root).replace(os.sep, "/")
                 if rel not in texts:
                     others[rel] = _slurp(root, rel)
-    dead = dead_refs(root, files, rev, since)
+    dead = dead_refs(root, files, rev, since, base)
+    everything = {f: _slurp(root, f) for f in target_files(root) if f not in texts} | texts
+    edges = check_edges(root, rev, files, definitions(everything))
+    cites = cites_changed(texts, changed, git(root, "ls-tree", "-r", "--name-only", rev).splitlines()) if changed else []
     dups = find_duplicates(texts, others)
     plain = [c for c in claims if not c["premise"]]
     premises = [c for c in claims if c["premise"]]
-    summary = {"files": len(files), "claims": len(plain),
+    summary = {"files": len(files), "claims": len(plain), "derived": sum(c["derived"] for c in plain),
+               "external": sum(c["external"] for c in plain),
                **{s: sum(c["state"] == s for c in plain) for s in ("VALID", "SUSPECT", "INVALID", "UNVERIFIED")},
                "premises": len(premises), "premises_flagged": sum(c["state"] != "VALID" for c in premises),
-               "orphan": len(orphan), "undefined": len(undefined), "dead_refs": len(dead), "duplicates": len(dups)}
+               "orphan": len(orphan), "undefined": len(undefined), "dead_refs": len(dead), "duplicates": len(dups),
+               **{k: len(v) for k, v in edges.items()}}
     return {"rev": rev, "since": since, "summary": summary, "claims": claims, "orphan": orphan,
-            "undefined": undefined, "dead_refs": dead, "duplicates": dups}
+            "undefined": undefined, "dead_refs": dead, "duplicates": dups, **edges, "cites_changed": cites}
 
 
 def format_report(report: dict) -> str:
-    """Text for scan: the summary counts, then `file:line label [premise] STATE reasons drift` for each claim that is not
-    VALID, the newest anchor change first (claims without drift last, in file order), then orphan, undefined, dead refs
-    and duplicates."""
+    """Text for scan: the summary counts, then `file:line label [premise] [edge] [derived] [external] STATE reasons drift` for each claim that is not
+    VALID, the newest anchor change first (claims without drift last, in file order), then orphan, undefined, dead refs,
+    duplicates, unmarked, stray, label_clash and cites_changed."""
     def newest(c: dict) -> str:
         return max((v["last"] for v in c["drift"].values() if v and v["last"]), default="")
 
@@ -588,12 +737,16 @@ def format_report(report: dict) -> str:
     for c in sorted((c for c in report["claims"] if c["state"] != "VALID"), key=newest, reverse=True):
         d = "  ".join(f"{spec}: " + ("not an ancestor" if v is None else f"{v['commits']} commits, {v['lines']} lines")
                       for spec, v in c["drift"].items())
-        mark = " premise" if c["premise"] else ""
+        mark = " premise" * c["premise"] + " edge" * c["edge"] + " derived" * c["derived"] + " external" * c["external"]
         out.append(f"{c['file']}:{c['line']} {c['label']}{mark} {c['state']} {','.join(c['reasons'])} {d}".rstrip())
     out += [f"orphan {o['file']}:{o['line']} {o['label']}" for o in report["orphan"]]
     out += [f"undefined {u['file']}:{u['line']} {u['label']}" for u in report["undefined"]]
     out += [f"dead_ref {d['file']}:{d['line']} {d['token']} (at {d['snap'][:12]}: {d['snap_count']})" for d in report["dead_refs"]]
     out += [f"duplicate {d['file']}:{d['line']} = {d['other_file']}:{d['other_line']}" for d in report["duplicates"]]
+    out += [f"unmarked {u['file']}:{u['line']} {u['label']} no comment in {u['path']}" for u in report["unmarked"]]
+    out += [f"stray {m['file']}:{m['line']} {m['label']}" for m in report["stray"]]
+    out += [f"label_clash {c['label']} {' '.join(c['files'])}" for c in report["label_clash"]]
+    out += [f"cites_changed {c['file']}:{c['line']} {c['heading'] or '-'}: {' '.join(c['paths'])}" for c in report["cites_changed"]]
     return "\n".join(out)
 
 
@@ -609,12 +762,13 @@ def stamp_text(text: str, label: str, sha12: str, digest: str) -> str:
     return text[:m.start()] + line + text[m.end():]
 
 
-def stamp(root: str, file: str, labels: list[str], rev: str = "HEAD") -> list[str]:
-    """Stamp each label at rev (sha12 = full sha[:12]) and write file back, every byte outside those lines kept.
+def stamp(root: str, file: str, labels: list[str], rev: str = "HEAD", record: str | None = None) -> list[str]:
+    """Stamp each label against rev, recording sha12 = the full sha[:12] of record (default rev; HEAD for a snapshot(), whose
+    own sha is gone after the run), and write file back, every byte outside those lines kept.
     Returns one message per label left unwritten (no definition, unresolved anchor, expect or reject failing).
     A label without a reference is stamped with an empty claim."""
     text = _slurp(root, file)
-    sha12 = git(root, "rev-parse", "--verify", f"{rev}^{{commit}}").strip()[:12]
+    sha12 = git(root, "rev-parse", "--verify", f"{record or rev}^{{commit}}").strip()[:12]
     defs = {d["label"]: d for d in map(parse_definition, _lines(text)) if d}
     claims = {}
     for c in extract_claims(text):
@@ -681,31 +835,35 @@ def history(root: str, rev: str, n: int = HISTORY) -> list[tuple[str, str, list[
 
 
 def name_forms(path: str, unique: set[str]) -> list[str]:
-    """How a text can name path: the repo path, its last two parts, each without the extension, and the dotted module path;
-    the file name or its stem alone only when it is in unique (no other tracked file shares it, and a stem has 4+ characters),
-    since a shared name such as SKILL.md or index names nothing.
+    """How a text can name path: the repo path with and without the extension, and the dotted module path; the last two
+    parts, the file name, or one of these without the extension only when it is in unique (no other tracked file shares it, and
+    a stem has 4+ characters), since a shared name such as SKILL.md or index names nothing.
     ponytail: imports are matched by these forms, not parsed per language; a same-directory import of a shared stem is missed."""
     parts = path.split("/")
     base = parts[-1]
     forms = {path}
     if len(parts) > 1:
         stem, tail = posixpath.splitext(path)[0], "/".join(parts[-2:])
-        forms |= {stem, tail, posixpath.splitext(tail)[0], stem.replace("/", ".")}
+        forms |= {stem, stem.replace("/", ".")} | {f for f in (tail, posixpath.splitext(tail)[0]) if f in unique}
     forms |= {f for f in (base, posixpath.splitext(base)[0]) if f in unique}
     return sorted(forms)
 
 
 def names(text: str, path: str, unique: set[str]) -> bool:
-    """Whether text names path in one of its name_forms, not inside a longer name."""
-    return any(re.search(rf"(?<![\w-]){re.escape(f)}(?![\w-])", text) for f in name_forms(path, unique))
+    """Whether text names path in one of its name_forms, not inside a longer name. The repo path does not count at the end
+    of a longer path: `plugins/p/skills/a.md` does not name `skills/a.md`."""
+    whole = {path, posixpath.splitext(path)[0]} if "/" in path else set()
+    inside = r"(?<![\w-]/)"
+    return any(re.search(rf"(?<![\w-]){inside if f in whole else ''}{re.escape(f)}(?![\w-])", text)
+               for f in name_forms(path, unique))
 
 
 def unique_names(tracked: list[str]) -> set[str]:
-    """File names and stems (4+ characters) that only one tracked path has."""
+    """File names, last two parts, and either without the extension (4+ characters), that only one tracked path has."""
     seen: dict[str, int] = {}
     for p in tracked:
-        base = p.rsplit("/", 1)[-1]
-        for n in {base, posixpath.splitext(base)[0]}:
+        base, tail = p.rsplit("/", 1)[-1], "/".join(p.split("/")[-2:])
+        for n in {base, posixpath.splitext(base)[0], tail, posixpath.splitext(tail)[0]}:
             seen[n] = seen.get(n, 0) + 1
     return {n for n, k in seen.items() if k == 1 and (len(n) >= 4 or "." in n)}
 
@@ -803,9 +961,10 @@ def cited_paths(file: str, refs: list[dict], tracked: list[str]) -> list[str]:
 
 
 def signals(root: str, paths: list[str] | None = None, rev: str = "HEAD") -> dict:
-    """{"rev", "coupling", "ownership", "bloat", "churn"} from history(root, rev) over the files tracked at rev.
+    """{"rev", "shallow", "coupling", "ownership", "bloat", "churn"} from history(root, rev) over the files tracked at rev.
     coupling: couplings() of the files that are not knowledge targets, each with "names" (one file names the other) and
-    "knowledge" (the target files together name a, b); implicit pairs have neither names nor both in knowledge.
+    "knowledge" (["file:label"] of the definitions anchored to both); implicit pairs have neither.
+    shallow: whether the clone lacks older commits, which hides coupling.
     ownership: ownership() of the same files, single-owner modules other than the top level kept when no target names them.
     bloat: per target, {"file", "added", "deleted"} over its whole history up to rev.
     churn: per target section citing tracked files that are not targets, {"file", "line", "heading", "paths", "score"}
@@ -820,6 +979,7 @@ def signals(root: str, paths: list[str] | None = None, rev: str = "HEAD") -> dic
     code = set(tracked) - set(targets)
     commits = history(root, rev)
     pairs = couplings(commits, code)
+    defs = definitions(texts)
     content: dict[str, str] = {}
 
     def text_of(p: str) -> str:
@@ -829,7 +989,7 @@ def signals(root: str, paths: list[str] | None = None, rev: str = "HEAD") -> dic
 
     for c in pairs:
         c["names"] = names(text_of(c["a"]), c["b"], unique) or names(text_of(c["b"]), c["a"], unique)
-        c["knowledge"] = [p for p in (c["a"], c["b"]) if names(knowledge, p, unique)]
+        c["knowledge"] = [f"{d['file']}:{d['label']}" for d in defs if anchored(d, c["a"]) and anchored(d, c["b"])]
     owners = ownership(commits, code)
     owners["single_owner"] = [m for m in owners["single_owner"]
                               if m["module"] != "." and not names(knowledge, m["module"], unique)]
@@ -869,17 +1029,15 @@ def signals(root: str, paths: list[str] | None = None, rev: str = "HEAD") -> dic
                 churn.append({"file": f, "line": sec["line"], "heading": sec["heading"], "paths": cited,
                               "score": round(score, 2)})
     churn.sort(key=lambda c: (-c["score"], c["file"], c["line"]))
-    return {"rev": rev, "coupling": pairs, "ownership": owners, "bloat": bloat, "churn": churn}
+    shallow = git(root, "rev-parse", "--is-shallow-repository").strip() == "true"
+    return {"rev": rev, "shallow": shallow, "coupling": pairs, "ownership": owners, "bloat": bloat, "churn": churn}
 
 
 def format_signals(report: dict) -> str:
-    """Text for signals: implicit coupling, the truck factor and single-owner modules, bloat per file, then churn."""
-    out = []
-    for c in report["coupling"]:
-        if not c["names"] and len(c["knowledge"]) < 2:
-            known = ",".join(c["knowledge"]) or "-"
-            out.append(f"implicit_coupling {c['a']} {c['b']} support={c['support']} confidence={c['confidence']} "
-                       f"knowledge={known}")
+    """Text for signals: a shallow clone, implicit coupling, the truck factor and single-owner modules, bloat per file, then churn."""
+    out = ["shallow: older commits are missing; run `git fetch --unshallow`"] if report["shallow"] else []
+    out += [f"implicit_coupling {c['a']} {c['b']} support={c['support']} confidence={c['confidence']}"
+            for c in report["coupling"] if not c["names"] and not c["knowledge"]]
     o = report["ownership"]
     out.append(f"truck_factor={o['truck_factor']} authors={o['authors']}")
     out += [f"single_owner {m['module']} {m['author']} share={m['share']} changes={m['changes']}" for m in o["single_owner"]]
@@ -995,6 +1153,7 @@ def _run(root: str, argv: list[str]) -> tuple[int, str, str]:
                 code = e.code
     finally:
         os.chdir(cwd)
+        _ENV.clear()
     return code, out.getvalue(), err.getvalue()
 
 
@@ -1002,9 +1161,11 @@ def _check_units() -> None:
     d = parse_definition('[^kh-a_1]: `x.md#Two words` `y.py::f` expect "say \\"hi\\"" reject "no" '
                          'verified 0123456789ab 01234567.89abcd')
     assert d == {"label": "a_1", "anchors": ["x.md#Two words", "y.py::f"], "expect": ['say "hi"'], "reject": ["no"],
-                 "premise": False, "verified": ("0123456789ab", "01234567.89abcd")}, f"parse_definition, full line: {d}"
+                 "premise": False, "edge": False, "derived": False, "external": False,
+                 "verified": ("0123456789ab", "01234567.89abcd")}, f"parse_definition, full line: {d}"
     d = parse_definition("[^kh-b]: `lib/`")
-    assert d == {"label": "b", "anchors": ["lib/"], "expect": [], "reject": [], "premise": False, "verified": None}, \
+    assert d == {"label": "b", "anchors": ["lib/"], "expect": [], "reject": [], "premise": False, "edge": False,
+                 "derived": False, "external": False, "verified": None}, \
         f"parse_definition: {d}"
     d = parse_definition('[^kh-p]: `premise.md` expect "premise" premise verified 0123456789ab 01234567.89abcd')
     assert d["premise"] and d["anchors"] == ["premise.md"] and d["expect"] == ["premise"] and d["verified"], \
@@ -1086,15 +1247,19 @@ def _check_units() -> None:
         f"find_duplicates skips frontmatter and index.md, and reports a pair of targets once: {dups}"
 
     for path, unique, want in [
-        ("skills/a/SKILL.md", set(), ["a/SKILL", "a/SKILL.md", "skills.a.SKILL", "skills/a/SKILL", "skills/a/SKILL.md"]),
+        ("skills/a/SKILL.md", {"a/SKILL", "a/SKILL.md"}, ["a/SKILL", "a/SKILL.md", "skills.a.SKILL", "skills/a/SKILL", "skills/a/SKILL.md"]),
+        ("skills/a/SKILL.md", set(), ["skills.a.SKILL", "skills/a/SKILL", "skills/a/SKILL.md"]),
         ("alpha.py", {"alpha.py", "alpha"}, ["alpha", "alpha.py"]),
         ("index.js", set(), ["index.js"]),
     ]:
         assert name_forms(path, unique) == want, f"name_forms({path!r}): {name_forms(path, unique)}"
-    assert unique_names(["a/SKILL.md", "b/SKILL.md", "x/alpha.py", "y.py"]) == {"alpha.py", "alpha", "y.py"}, \
-        f"unique_names: {unique_names(['a/SKILL.md', 'b/SKILL.md', 'x/alpha.py', 'y.py'])}"
+    got = unique_names(["s/a/SKILL.md", "p/s/a/SKILL.md", "x/alpha.py", "y.py"])
+    assert got == {"alpha.py", "alpha", "x/alpha.py", "x/alpha", "y.py"}, f"unique_names: {got}"
     for text, path, unique, want in [
-        ("see ../a/SKILL.md here", "skills/a/SKILL.md", set(), True),
+        ("see ../a/SKILL.md here", "skills/a/SKILL.md", {"a/SKILL.md"}, True),
+        ("see `skills/a/SKILL.md`", "skills/a/SKILL.md", set(), True),
+        ("see ../skills/a/SKILL.md", "skills/a/SKILL.md", set(), True),
+        ("see plugins/p/skills/a/SKILL.md", "skills/a/SKILL.md", set(), False),
         ("every SKILL.md", "skills/a/SKILL.md", set(), False),
         ("from pkg.mod import f", "pkg/mod.py", set(), True),
         ("import alpha", "alpha.py", {"alpha"}, True),
@@ -1122,6 +1287,7 @@ def _check_units() -> None:
 
 def _check_scenario(root: str) -> None:
     x, y = "knowledge/x.md", "knowledge/y.md"
+    no_edges = {"derived": 0, "external": 0, "unmarked": 0, "stray": 0, "label_clash": 0}
     labels = ["setup", "greet", "tool", "lib"]
     line = {label: _line(X_MD, f"[^kh-{label}]") for label in labels}
     _git(root, "init", "-q")
@@ -1155,7 +1321,7 @@ def _check_scenario(root: str) -> None:
     assert _states(r) == dict.fromkeys(labels, "VALID"), f"[1] every claim is VALID after stamp: {_states(r)}"
     assert r["summary"] == {"files": 4, "claims": 4, "VALID": 4, "SUSPECT": 0, "INVALID": 0, "UNVERIFIED": 0,
                             "premises": 0, "premises_flagged": 0,
-                            "orphan": 0, "undefined": 0, "dead_refs": 0, "duplicates": 0}, \
+                            "orphan": 0, "undefined": 0, "dead_refs": 0, "duplicates": 0, **no_edges}, \
         f"[1][9] summary at C1 (the short `## Notes` repeated in README is no duplicate): {r['summary']}"
     code, out, _ = _run(root, ["scan"])
     assert code == 0, f"[11] scan exits 0 with nothing INVALID or dead: {code}\n{out}"
@@ -1227,7 +1393,7 @@ def _check_scenario(root: str) -> None:
         f"[7] undefined: {r['undefined']}"
     assert r["summary"] == {"files": 4, "claims": 5, "VALID": 0, "SUSPECT": 2, "INVALID": 2, "UNVERIFIED": 1,
                             "premises": 0, "premises_flagged": 0,
-                            "orphan": 1, "undefined": 1, "dead_refs": 0, "duplicates": 0}, f"[7] summary: {r['summary']}"
+                            "orphan": 1, "undefined": 1, "dead_refs": 0, "duplicates": 0, **no_edges}, f"[7] summary: {r['summary']}"
 
     # [8] an identifier and a link target cited by knowledge leave the code
     _write(root, "config.py", 'DEFAULT_USER = "world"\n')
@@ -1283,7 +1449,7 @@ def _check_scenario(root: str) -> None:
     assert code == 1, f"[11] scan --json exits 1 with INVALID claims: {code}"
     assert json.loads(out)["summary"] == {"files": 3, "claims": 5, "VALID": 0, "SUSPECT": 2, "INVALID": 2,
                                           "UNVERIFIED": 1, "premises": 0, "premises_flagged": 0, "orphan": 1,
-                                          "undefined": 1, "dead_refs": 2, "duplicates": 1}, f"[11] JSON summary: {out}"
+                                          "undefined": 1, "dead_refs": 2, "duplicates": 1, **no_edges}, f"[11] JSON summary: {out}"
     assert {c["label"] for c in json.loads(out)["claims"]} == {"setup", "greet", "tool", "lib", "new"}, \
         f"[11] JSON lists every claim: {out}"
     for argv in (["scan", "--bogus"], ["stamp", w], ["diff", x], ["nope"], ["strip"], ["signals", "missing.md"]):
@@ -1344,7 +1510,7 @@ def _check_signals(root: str) -> None:
 
     r = signals(root)
     pairs = [(c["a"], c["b"], c["support"], c["confidence"], c["names"], c["knowledge"]) for c in r["coupling"]]
-    assert pairs == [("alpha.py", "beta.py", 4, 1.0, False, []), ("alpha.py", "gamma.py", 4, 1.0, True, ["gamma.py"])], \
+    assert pairs == [("alpha.py", "beta.py", 4, 1.0, False, []), ("alpha.py", "gamma.py", 4, 1.0, True, [])], \
         f"coupling skips the bulk commit and sees gamma import alpha: {pairs}"
     assert r["ownership"] == {"authors": 2, "truck_factor": 2,
                               "single_owner": [{"module": "tools", "author": "B", "share": 1.0, "changes": 3}]}, \
@@ -1353,10 +1519,85 @@ def _check_signals(root: str) -> None:
     assert r["churn"] == [{"file": k, "line": 3, "heading": "Gamma", "paths": ["gamma.py"], "score": 7.0}], \
         f"churn: 3 commits touch gamma.py, 1 bulk commit too, 3 touch alpha.py coupled at 1.0: {r['churn']}"
     code, out, _ = _run(root, ["signals"])
-    assert code == 0 and "implicit_coupling alpha.py beta.py support=4 confidence=1.0 knowledge=-" in out \
+    assert code == 0 and "implicit_coupling alpha.py beta.py support=4 confidence=1.0" in out \
         and "alpha.py gamma.py" not in out and "truck_factor=2 authors=2" in out \
         and "single_owner tools B share=1.0 changes=3" in out and f"bloat {k} +9 -0" in out \
-        and f"churn {k}:3 Gamma score=7.0 gamma.py" in out, f"signals text:\n{out}"
+        and f"churn {k}:3 Gamma score=7.0 gamma.py" in out and "shallow" not in out, f"signals text:\n{out}"
+    # naming both files does not document the tie; a claim anchored to both does
+    _write(root, k, k_md + "\n`alpha.py` and `beta.py` exist.\n")
+    assert "implicit_coupling alpha.py beta.py" in _run(root, ["signals"])[1], "files named apart are still implicit"
+    _write(root, k, k_md + "\nX and Y move together.[^kh-xy]\n\n[^kh-xy]: `alpha.py::X` `beta.py::Y` edge\n")
+    assert "implicit_coupling" not in _run(root, ["signals"])[1], "a claim anchored to both documents the tie"
+
+
+def _check_worktree(root: str) -> None:
+    """Code and knowledge edited together, and the two nodes of an edge."""
+    k = "knowledge/k.md"
+    claim = "TTL は両方で同じ値にする。[^kh-ttl]\n\n[^kh-ttl]: `a.py::TTL` `web/c.ts::TTL` edge\n"
+    _git(root, "init", "-q")
+    base = {"a.py": "TTL = 60\n", "web/c.ts": "const TTL = 60\n", "old.py": "def gone():\n    pass\n",
+            "knowledge/m.md": "# M\n\n`a.py` holds the TTL, and `gone` is unused.\n", k: claim}
+    for rel, text in base.items():
+        _write(root, rel, text)
+    _commit(root, "init", *base)
+    code, out, _ = _run(root, ["scan"])
+    assert code == 1 and "no comment in a.py" in out and "no comment in web/c.ts" in out, f"both nodes unmarked:\n{out}"
+
+    # one uncommitted change to the code, its comments and the knowledge can be stamped, and stays VALID once committed
+    _write(root, "a.py", "# web/c.ts と同じ値にする。[^kh-ttl]\nTTL = 90\n")
+    _write(root, "web/c.ts", "// a.py と同じ値にする。[^kh-ttl]\nconst TTL = 90\n")
+    assert _run(root, ["stamp", k, "kh-ttl"])[0] == 0, "stamp reads the working tree, and takes a label with its kh-"
+    assert f"verified {_git(root, 'rev-parse', 'HEAD')[:12]} " in _read(root, k), "stamp records HEAD, not the snapshot"
+    code, out, _ = _run(root, ["scan", "--since", "HEAD"])
+    assert code == 0 and "VALID=1" in out and "cites_changed knowledge/m.md:1 M: a.py" in out, f"--since HEAD:\n{out}"
+    assert _git(root, "diff", "--cached", "--name-only") == "", "scan leaves the index as it was"
+    _commit(root, "both", "a.py", "web/c.ts", k)
+    code, out, _ = _run(root, ["scan"])
+    assert code == 0 and "VALID=1" in out, f"VALID after the commit:\n{out}"
+
+    # a derived claim goes SUSPECT when any of its inputs changes
+    _write(root, "knowledge/d.md", "The two TTLs add up to 180.[^kh-sum]\n\n[^kh-sum]: `a.py::TTL` `web/c.ts::TTL` derived\n")
+    assert _run(root, ["stamp", "knowledge/d.md", "sum"])[0] == 0 and "derived=1" in _run(root, ["scan"])[1], "a derived claim"
+    _write(root, "a.py", _read(root, "a.py").replace("90", "95"))
+    assert "sum derived SUSPECT anchor_changed" in _run(root, ["scan"])[1], "an input changed"
+    _git(root, "checkout", "-q", "--", "a.py")
+    os.remove(os.path.join(root, "knowledge/d.md"))
+
+    # an external claim keeps its mark when the code it governs changes
+    _write(root, "knowledge/d.md", "The customer asked for 90.[^kh-ask]\n\n[^kh-ask]: `a.py::TTL` external\n")
+    assert _run(root, ["stamp", "knowledge/d.md", "ask"])[0] == 0 and "external=1" in _run(root, ["scan"])[1], "an external claim"
+    _write(root, "a.py", _read(root, "a.py").replace("90", "95"))
+    assert "ask external SUSPECT anchor_changed" in _run(root, ["scan"])[1], "the governed code changed"
+    _git(root, "checkout", "-q", "--", "a.py")
+    os.remove(os.path.join(root, "knowledge/d.md"))
+
+    # an identifier removed while its knowledge file is edited is still a dead ref
+    os.remove(os.path.join(root, "old.py"))
+    _write(root, "knowledge/m.md", _read(root, "knowledge/m.md") + "\nMore.\n")
+    assert "dead_ref knowledge/m.md:3 gone" in _run(root, ["scan"])[1], "dead refs are measured from HEAD"
+    _commit(root, "gone", "old.py", "knowledge/m.md")
+
+    # a moved knowledge file does not count as code that its own words left
+    _write(root, "docs/a/w.md", "`only_here` is a term.\n")
+    _commit(root, "docs", "docs/a/w.md")
+    _git(root, "mv", "docs/a", "docs/b")
+    assert "dead_refs=0" in _run(root, ["scan"])[1], "words of a moved knowledge file are not dead refs"
+    _commit(root, "moved", "docs")
+
+    # each way an edge breaks: one node gone, a comment lost, the claim deleted, a label used twice
+    _write(root, "web/c.ts", "const TTL = 90\n")
+    assert "unmarked knowledge/k.md:3 ttl no comment in web/c.ts" in _run(root, ["scan", k])[1], "a lost comment"
+    os.remove(os.path.join(root, "web/c.ts"))
+    assert "ttl edge INVALID unresolved:web/c.ts::TTL" in _run(root, ["scan", k])[1], "a lost node"
+    _git(root, "checkout", "-q", "--", "web/c.ts")
+    _write(root, "knowledge/n.md", "A is here.[^kh-ttl]\n\n[^kh-ttl]: `a.py`\n")
+    assert "label_clash ttl knowledge/k.md knowledge/n.md" in _run(root, ["scan"])[1], "a label defined twice"
+    os.remove(os.path.join(root, "knowledge/n.md"))
+    os.remove(os.path.join(root, k))
+    _write(root, "guide.md", "An example is `x[^kh-ttl]`.\n\n```\ny[^kh-ttl]\n```\n")
+    code, out, _ = _run(root, ["scan"])
+    assert code == 1 and [line for line in out.split("\n") if line.startswith("stray")] == [
+        "stray a.py:1 ttl", "stray web/c.ts:1 ttl"], f"comments whose claim is gone, not Markdown examples:\n{out}"
 
 
 def _self_check() -> None:
@@ -1365,27 +1606,33 @@ def _self_check() -> None:
         _check_scenario(os.path.realpath(tmp))
     with tempfile.TemporaryDirectory() as tmp:
         _check_signals(os.path.realpath(tmp))
+    with tempfile.TemporaryDirectory() as tmp:
+        _check_worktree(os.path.realpath(tmp))
     print("self-check passed")
+
+
+def bare(label: str) -> str:
+    return label[3:] if label.startswith("kh-") else label
 
 
 def main(argv: list[str]) -> int:
     if not argv:
         _self_check()
         return 0
-    parser = argparse.ArgumentParser(prog="kh.py", description=__doc__,
+    parser = argparse.ArgumentParser(prog="knowledge-health.py", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("scan")
-    p.add_argument("--rev", default="HEAD")
+    p.add_argument("--rev", default=WORKTREE)
     p.add_argument("--since")
     p.add_argument("--json", action="store_true")
     p.add_argument("paths", nargs="*", metavar="PATH")
     p = sub.add_parser("stamp")
-    p.add_argument("--rev", default="HEAD")
+    p.add_argument("--rev", default=WORKTREE)
     p.add_argument("file", metavar="FILE")
     p.add_argument("labels", nargs="+", metavar="LABEL")
     p = sub.add_parser("diff")
-    p.add_argument("--rev", default="HEAD")
+    p.add_argument("--rev", default=WORKTREE)
     p.add_argument("file", metavar="FILE")
     p.add_argument("label", metavar="LABEL")
     p = sub.add_parser("signals")
@@ -1408,10 +1655,14 @@ def main(argv: list[str]) -> int:
     if missing:
         print(f"no such file: {', '.join(missing)}", file=sys.stderr)
         return 2
+    record = "HEAD" if args.rev == WORKTREE else None
+    if record:
+        args.rev = snapshot(root)
     if args.cmd == "scan":
-        report = scan(root, [rel(p) for p in args.paths] or None, args.rev, args.since)
+        report = scan(root, [rel(p) for p in args.paths] or None, args.rev, args.since, record)
         print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else format_report(report))
-        return 1 if any(c["state"] == "INVALID" for c in report["claims"]) or report["summary"]["dead_refs"] else 0
+        return 1 if any(c["state"] == "INVALID" for c in report["claims"]) or any(
+            report["summary"][k] for k in ("dead_refs", "unmarked", "stray")) else 0
     if args.cmd == "signals":
         report = signals(root, [rel(p) for p in args.paths] or None, args.rev)
         print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else format_signals(report))
@@ -1427,12 +1678,12 @@ def main(argv: list[str]) -> int:
         print("\n".join(left_out))
         return 0
     if args.cmd == "stamp":
-        errors = stamp(root, rel(args.file), args.labels, args.rev)
+        errors = stamp(root, rel(args.file), [bare(label) for label in args.labels], args.rev, record)
         for message in errors:
             print(message, file=sys.stderr)
         return 1 if errors else 0
     try:
-        print(diff(root, rel(args.file), args.label, args.rev))
+        print(diff(root, rel(args.file), bare(args.label), args.rev))
     except KeyError as e:
         print(e.args[0], file=sys.stderr)
         return 2
