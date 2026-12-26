@@ -10,9 +10,10 @@ timestamp: 2026-12-26T00:00:00Z
 
 # スキル固有の判断を冒頭で宣言する
 
-スキルは、紹介の一行の直後に `## スキル固有の判断` の章を置き、「このスキル固有の判断は〜」の一文で始める。
+スキルは、紹介の一行の直後に `## スキル固有の判断` の章を置き、「このスキル固有の判断は〜」の一文で、何を判断するかだけを書く。
+判断の基準や根拠は、続く別の章に書く（リポジトリ所有者のレビューによる）。
 **スキル固有の判断**とは、機械的なコマンドでは埋められず、そのスキルが無ければエージェントが誤るか、ユーザーの期待と違う振る舞いをする判断を指す。
-現在は全スキルがこの形に揃っている。
+章と一文は全スキルにあるが、基準や根拠まで同じ章に書いているスキルもあるので、章の分け方は既存のスキルに倣わない。
 
 - `gh-release`: 差分の中身から bump 種別を決め、最終的な変更だけで利用者向けのリリースノートを合成する。[^kh-judgment-gh-release]
 - `gh-pr-create`: PR の差分全体からタイトルと本文を合成し、更新時は差分から再現できない記述を残す。[^kh-judgment-gh-pr-create]
@@ -61,4 +62,4 @@ timestamp: 2026-12-26T00:00:00Z
 [^kh-judgment-gh-release]: `skills/gh-release/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 f467b204.24f20b
 [^kh-judgment-gh-pr-create]: `skills/gh-pr-create/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 359bd909.6adc0b
 [^kh-judgment-concurrent-dev]: `skills/concurrent-dev/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 1ba45cc7.3a218e
-[^kh-judgment-knowledge-maintenance]: `skills/knowledge-maintenance/SKILL.md#スキル固有の判断` verified 6e846bf3b3b7 f55a6190.50ee32
+[^kh-judgment-knowledge-maintenance]: `skills/knowledge-maintenance/SKILL.md#スキル固有の判断` verified 478a95a54ebd b4178284.50ee32
