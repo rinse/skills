@@ -3,10 +3,10 @@ type: Convention
 title: スキル執筆の規約
 description: 本リポジトリのスキルに共通する言語・命名・frontmatter・ファイル構成の取り決め。
 tags: [skill-authoring, convention, frontmatter]
-timestamp: 2026-12-26T00:00:00Z
+timestamp: 2026-12-27T00:00:00Z
 ---
 
-リポジトリ内の全 SKILL.md に共通して観察される、書式上の取り決め。新しいスキルを足すときはこれに倣う。Agent Skills 自体の必須仕様（フィールドの制限値など）は [Skill フォーマットと段階的開示](/agent-skills/skill-format-and-loading.md) を参照。
+リポジトリの SKILL.md の書式についての取り決め。新しいスキルを足すときも、既存のスキルを直すときも、これに合わせる。Agent Skills 自体の必須仕様（フィールドの制限値など）は [Skill フォーマットと段階的開示](/agent-skills/skill-format-and-loading.md) を参照。
 
 # 言語の使い分け
 
@@ -30,10 +30,6 @@ timestamp: 2026-12-26T00:00:00Z
 - 単純なスキルは `SKILL.md` 1 枚（`git-commit`, `git-bisect`, `external-action-safety` 系の gh スキル）。
 - 大きなスキルは補助ファイルに分割し、SKILL.md から参照する。`knowledge-maintenance` が典型で、書き方と評価の手順を `references/writing.md` と `references/evaluation.md` に分け、SKILL.md 本文は判断に集中させている。[^kh-split-knowledge-maintenance]稀にしか通らない経路（`inspect-web-traffic` の `references/escalation.md`）も同様に分け、本文はいつ開くかだけを書く。これは Agent Skills の Level 3（段階的開示）にあたり、詳しくは [段階的開示](/agent-skills/skill-format-and-loading.md) と [ベストプラクティス](/agent-skills/authoring-best-practices.md) を参照。
 - スキル間の参照はプレーンなスキル名の言及で行う。相対リンク（`../git-commit/SKILL.md` 等）はスキルが単体でインストールされると壊れるため使わない。スキルは互いに合成される単位として書かれている（[スキル設計の思想](/this-repo/skill-design-philosophy.md) 参照）。
-
-# Gotcha
-
-- **`name` とディレクトリ名は必ず一致させる。** 全スキルを読み比べないと気づきにくい不整合の温床。実例として `playwright-cli-auth/SKILL.md` は以前 `name: playwright-cli-signin` でディレクトリ名と食い違っていた（現在は修正済み）。新規・改修時は name とディレクトリ名の一致を確認すること。
 
 # Citations
 

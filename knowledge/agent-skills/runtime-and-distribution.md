@@ -4,7 +4,7 @@ title: ランタイムと配布
 description: Agent Skills の動作環境と配布。Claude Code での配置パス、サーフェス間の非同期、API/claude.ai の実行制約、セキュリティ上の注意。
 resource: https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview
 tags: [agent-skills, runtime, claude-code, distribution, security]
-timestamp: 2026-06-18T00:00:00Z
+timestamp: 2026-12-27T00:00:00Z
 ---
 
 スキルがどこに置かれ、どんな実行環境で動くか。本リポジトリは Claude Code 向けのファイルベースのスキル集なので、特に Claude Code の項が効く。
@@ -31,7 +31,7 @@ custom skill は **claude.ai / Claude API / Claude Code の間で自動同期さ
 | **Claude API** | なし（外部 API 不可） | 実行時インストール不可。プリインストール済みのみ |
 | **claude.ai** | 設定により full/partial/none | ― |
 
-- Claude API でスキルを使うにはコード実行コンテナ + 3 つの beta ヘッダ（`code-execution-2025-08-25`, `skills-2025-10-02`, `files-api-2025-04-14`）が要る。
+- Claude API でスキルを使うには、リクエストの `tools` にコード実行ツールを含める。スキルはそのコンテナの中で動く。Skills API に beta ヘッダは要らない[3]。
 - このリポジトリのスキルは `gh` や `playwright-cli` などローカルツールに依存する。これらは**ネットワーク・コマンド実行が可能な Claude Code 前提**であり、ネットワーク不可の API サーフェスではそのままは動かない。本リポジトリの [ツール検出とフォールバック](/this-repo/tool-gating-and-fallbacks.md) や [worktree の許可制約](/this-repo/subagent-and-worktree.md) は、この Claude Code のランタイム特性（プロジェクトディレクトリにスコープされた許可・フルネットワーク）を踏まえている。
 
 # セキュリティ
@@ -44,3 +44,4 @@ custom skill は **claude.ai / Claude API / Claude Code の間で自動同期さ
 
 [1] Agent Skills Overview（platform docs, How Skills work / Where Skills work / Security / Limitations）: https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview
 [2] Use Skills in Claude Code: https://code.claude.com/docs/en/skills
+[3] Using Agent Skills with the API（platform docs）: https://platform.claude.com/docs/en/build-with-claude/skills-guide

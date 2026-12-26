@@ -4,7 +4,7 @@ title: スキル執筆のベストプラクティス
 description: Agent Skills 公式が示す、eval 駆動の開発（文脈を共有しない試行）・規則への理由の添付・スケール時のファイル分割・code と reference の使い分け・description の質・実使用の観測といった執筆指針。
 resource: https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills
 tags: [agent-skills, best-practices, authoring]
-timestamp: 2026-12-26T00:00:00Z
+timestamp: 2026-12-27T00:00:00Z
 ---
 
 Anthropic 公式が示すスキル執筆の指針。本リポジトリの [スキル設計の思想](/this-repo/skill-design-philosophy.md) はこれらを具体化したものとして読める。
@@ -42,7 +42,7 @@ SKILL.md が肥大化したら、**内容を別ファイルに分けて参照さ
 守らせたい規則には理由を添える。
 理由があれば、モデルは規則が想定していない場面にも趣旨を当てはめられる。
 理由のない「必ず」「絶対に」の重ね書きは、規則の字面に合う場面でしか効かない。
-本リポジトリでも、`git-commit` は `git add -A` の禁止に「意図しないファイルを巻き込む恐れがあるため」と理由を添えている。
+本リポジトリでも、`git-commit` は `git add -A` の禁止に、含めないと決めた変更まで巻き込むという理由を添えている。
 同じ理由で、例は試行に使った依頼に過適合させず一般化して書く。
 
 # 実使用を観測して反復する

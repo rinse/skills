@@ -3,10 +3,10 @@ type: Design Principle
 title: 何をスキルにするか
 description: スキルにする価値の基準（既定の振る舞いと期待する振る舞いの差を毎回同じ基準で埋める）と、スキルにならないニーズの置き場所、差が埋まらないときの見直し方。
 tags: [skill-authoring, design-principle, skill-worthiness]
-timestamp: 2026-11-30T00:00:00Z
+timestamp: 2026-12-27T00:00:00Z
 ---
 
-2026-04 から 2026-11 までに作った 46 スキルのうち、20 が削除、改名、統合で消えた。
+2026-04 から 2026-11 までに作った 46 スキルの半数以上が、削除、改名、統合で消えた。
 消えたものと残ったもの、提案の段階で却下した案を並べると、スキルにする価値の基準が一つに定まる。
 スキルの書き方は [スキル設計の思想](/this-repo/skill-design-philosophy.md) と [スキル執筆の規約](/this-repo/skill-authoring-conventions.md) が扱い、この concept はその手前の「何をスキルにするか」を扱う。
 
