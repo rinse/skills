@@ -3,16 +3,17 @@ type: Design Principle
 title: スキル設計の思想
 description: スキル固有の判断と機械作業を分離し、合成主義で出力を組み立てる本リポジトリ共通の設計思想と、アクションスキルの共通骨格。
 tags: [skill-authoring, design-principle, philosophy]
-timestamp: 2026-12-26T00:00:00Z
+timestamp: 2026-12-26T15:10:00Z
 ---
 
 個々のスキルの手順の裏にある、繰り返し現れる設計上の判断。これを掴むと「なぜこのスキルはこう書かれているか」が読める。
 
 # スキル固有の判断を冒頭で宣言する
 
-スキルは、紹介の一行の直後に `## スキル固有の判断` の章を置き、「このスキル固有の判断は〜」の一文で始める。
+スキルは、紹介の一行の直後に `## スキル固有の判断` の章を置き、何を判断するかだけを「このスキル固有の判断は〜」の一文で書く。
+判断の手順、基準、根拠はこの章に書かず、別の章（「〜の決め方」など）に分ける。[^kh-judgment-section-only-what]
+この分け方は利用者（rinse）の 2026-12-26 の依頼で決まった。変えるかどうかは利用者に尋ねる。
 **スキル固有の判断**とは、機械的なコマンドでは埋められず、そのスキルが無ければエージェントが誤るか、ユーザーの期待と違う振る舞いをする判断を指す。
-現在は全スキルがこの形に揃っている。
 
 - `gh-release`: 差分の中身から bump 種別を決め、最終的な変更だけで利用者向けのリリースノートを合成する。[^kh-judgment-gh-release]
 - `gh-pr-create`: PR の差分全体からタイトルと本文を合成し、更新時は差分から再現できない記述を残す。[^kh-judgment-gh-pr-create]
@@ -58,6 +59,7 @@ timestamp: 2026-12-26T00:00:00Z
 [1] `skills/gh-release/SKILL.md`, `skills/gh-pr-create/SKILL.md`, `skills/concurrent-dev/SKILL.md`, `skills/knowledge-maintenance/SKILL.md`, `skills/git-init/SKILL.md` の本文。
 [2] 公式の設計原則: [スキル執筆のベストプラクティス](/agent-skills/authoring-best-practices.md)
 
+[^kh-judgment-section-only-what]: `skills/skill-creator/SKILL.md#SKILL.md の書き方` expect "何を判断するかだけ" expect "別の章に分けて書く" external verified 901175b6d21f b0a973f1.e633ac
 [^kh-judgment-gh-release]: `skills/gh-release/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 f467b204.24f20b
 [^kh-judgment-gh-pr-create]: `skills/gh-pr-create/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 359bd909.6adc0b
 [^kh-judgment-concurrent-dev]: `skills/concurrent-dev/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 1ba45cc7.3a218e
