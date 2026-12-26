@@ -2,13 +2,15 @@
 """Check that knowledge files still match the code their claims cite.
 
 A claim in the knowledge (by default AGENTS.md, CLAUDE.md, knowledge/**/*.md and docs/**/*.md) ends with a footnote
-reference `[^kh-<label>]`. The definition line names the code it rests on:
+reference `[^kh-<label>]`. The definition, written on one line, names the code it rests on:
 
-    [^kh-<label>]: `<anchor>` [`<anchor>` ...] [expect "<text>"]... [reject "<text>"]... [premise] [link] [verified <sha12> <digest>]
+    [^kh-<label>]: `<anchor>` [`<anchor>` ...] [expect "<text>"]... [reject "<text>"]... [premise] [edge] [derived]
+        [verified <sha12> <digest>]
 
 premise marks the premise that a decision's stated reason rests on; premises are counted apart from the other claims.
-link marks a tie between its anchors that the code does not express. A comment in each anchored file carries the same
-`[^kh-<label>]`, so whoever edits one end sees the other. Files that hold no comments (.json, .ipynb, .csv, .tsv) are exempt.
+edge marks a relation between its anchored nodes that the code does not express. A comment in each anchored file carries the
+same `[^kh-<label>]`, so whoever edits one node sees the other. Files that hold no comments (.json, .ipynb, .csv, .tsv) are exempt.
+derived marks a result computed from the code; its anchors are the inputs of that computation.
 
     `path`          the whole file (`path/` is the directory's file list)
     `path#Heading`  a Markdown section, up to the next heading of the same or a shallower level
@@ -18,23 +20,23 @@ Knowledge is read from the working tree. scan, stamp and diff read anchors from 
 untracked files included, unless --rev names a revision; signals and strip read --rev (default HEAD).
 
 Usage:
-    python3 kh.py scan [--rev REV] [--since REV] [--json] [PATH ...]
+    python3 knowledge-health.py scan [--rev REV] [--since REV] [--json] [PATH ...]
         judge each claim VALID, SUSPECT, INVALID or UNVERIFIED, and list orphan and
         undefined footnotes, inline code and links whose target left the code (dead refs),
         and lines that repeat README*.md, docs/**/*.md or other knowledge (duplicates).
-        Also list link ends without their comment (unmarked), comments whose link does not
+        Also list nodes of an edge without its comment (unmarked), comments whose edge does not
         anchor that file (stray), and labels defined in several files (label_clash).
         --since REV keeps the claims whose anchor files or knowledge file changed since REV,
         takes REV as the baseline for dead refs, and lists the sections that cite a changed
         file without a claim anchored to it (cites_changed). `scan --since HEAD` shows the
         knowledge that uncommitted changes touch.
         Exits 1 if a claim or premise is INVALID or a dead ref, unmarked or stray is found, else 0.
-    python3 kh.py stamp [--rev REV] FILE LABEL [LABEL ...]
+    python3 knowledge-health.py stamp [--rev REV] FILE LABEL [LABEL ...]
         record `verified <sha12> <digest>` on each label's definition line (sha12 is REV, or HEAD
         when the working tree is read); every other byte of FILE stays. Exits 1 if a label could not be stamped.
-    python3 kh.py diff [--rev REV] FILE LABEL
+    python3 knowledge-health.py diff [--rev REV] FILE LABEL
         show each anchor of LABEL, its range, and its changes since the recorded sha
-    python3 kh.py signals [--rev REV] [--json] [PATH ...]
+    python3 knowledge-health.py signals [--rev REV] [--json] [PATH ...]
         read the last 2000 non-merge commits up to REV and report: implicit coupling (pairs of files changed
         together in 3+ commits with confidence 0.5+, where neither file names the other and no claim anchors
         both; commits touching more than 30 files are skipped), the truck factor and the directories
@@ -42,10 +44,10 @@ Usage:
         knowledge sections ranked by the commits since their file last changed that touched a path they cite
         (1 each) or a file coupled with one (its confidence). In a shallow clone it says so first: the counts then
         cover the fetched commits only.
-    python3 kh.py strip [--rev REV] DEST [PATH ...]
+    python3 knowledge-health.py strip [--rev REV] DEST [PATH ...]
         write the tree at REV without the knowledge files into DEST (absent or empty) as the only commit of a
         new repository, so that nothing reachable from DEST holds the knowledge.
-    python3 kh.py
+    python3 knowledge-health.py
         run the self-check
 
 LABEL is the part after `kh-`; a leading `kh-` is dropped. PATH and FILE are relative to the current directory.
@@ -70,7 +72,7 @@ import tarfile
 import tempfile
 from urllib.parse import unquote
 
-SUMMARY_KEYS = ("files", "claims", "VALID", "SUSPECT", "INVALID", "UNVERIFIED", "premises", "premises_flagged",
+SUMMARY_KEYS = ("files", "claims", "derived", "VALID", "SUSPECT", "INVALID", "UNVERIFIED", "premises", "premises_flagged",
                 "orphan", "undefined", "dead_refs", "duplicates", "unmarked", "stray", "label_clash")
 WORKTREE = "WORKTREE"  # the --rev default of scan, stamp and diff
 NO_COMMENTS = (".json", ".ipynb", ".csv", ".tsv")
@@ -145,7 +147,7 @@ _FENCE = re.compile(r"^\s*(```|~~~)")
 _HEAD = re.compile(r"^\s{0,3}#{1,6}\s")
 _LIST = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 _TOKEN = re.compile(r'`([^`]*)`|\b(expect|reject)\s+"((?:[^"\\]|\\.)*)"|\bverified\s+([0-9a-f]{12})\s+([0-9a-f]{8}\.[0-9a-f]{6})'
-                    r'|\b(premise|link)\b')
+                    r'|\b(premise|edge|derived)\b')
 
 
 def _content_lines(text: str):
@@ -168,13 +170,14 @@ def _content_lines(text: str):
 
 
 def parse_definition(line: str) -> dict | None:
-    """`[^kh-...]:` line -> {"label", "anchors": [spec], "expect": [text], "reject": [text], "premise": bool, "link": bool,
-    "verified": (sha12, digest) | None}, else None.
+    """`[^kh-...]:` line -> {"label", "anchors": [spec], "expect": [text], "reject": [text], "premise": bool, "edge": bool,
+    "derived": bool, "verified": (sha12, digest) | None}, else None.
     label excludes `kh-`; anchors are the backquoted specs; `\\"` inside a quoted text is a quote."""
     m = _DEF.match(line.rstrip("\r\n"))
     if not m:
         return None
-    d = {"label": m.group(1), "anchors": [], "expect": [], "reject": [], "premise": False, "link": False, "verified": None}
+    d = {"label": m.group(1), "anchors": [], "expect": [], "reject": [], "premise": False, "edge": False, "derived": False,
+         "verified": None}
     for t in _TOKEN.finditer(m.group(2)):
         if t.group(1) is not None:
             d["anchors"].append(t.group(1))
@@ -538,7 +541,7 @@ def find_duplicates(targets: dict[str, str], others: dict[str, str]) -> list[dic
     return out
 
 
-# --- links and citations of changed files -------------------------------------------
+# --- edges and citations of changed files -------------------------------------------
 
 
 def definitions(files: dict[str, str]) -> list[dict]:
@@ -561,12 +564,12 @@ def anchored(d: dict, path: str) -> bool:
     return any(path == p or (p.endswith("/") and path.startswith(p)) for p in paths)
 
 
-def check_links(root: str, rev: str, targets: list[str], defs: list[dict]) -> dict:
+def check_edges(root: str, rev: str, targets: list[str], defs: list[dict]) -> dict:
     """{"unmarked": [{"file", "line", "label", "path"}], "stray": [{"file", "line", "label"}], "label_clash": [{"label",
-    "files"}]} for defs, the definitions of all knowledge. unmarked: a link in one of targets whose anchored file exists at
+    "files"}]} for defs, the definitions of all knowledge. unmarked: an edge in one of targets whose anchored file exists at
     rev, can hold comments and does not contain `[^kh-label]`. stray: a `[^kh-label]` at rev outside the knowledge files that no
-    link definition of that label anchors; in Markdown, a label the file defines itself and fenced and inline code do not count. label_clash: a
-    label defined in 2+ files."""
+    edge definition of that label anchors; in Markdown, a label the file defines itself and fenced and inline code do not count.
+    label_clash: a label defined in 2+ files."""
     marks: dict[str, list[tuple[int, str]]] = {}
     known = {d["file"] for d in defs} | set(targets)
     p = _sh(root, "grep", "-n", "-I", "-z", "-E", r"\[\^kh-[A-Za-z0-9_-]+\]", rev, "--", ".")
@@ -584,18 +587,18 @@ def check_links(root: str, rev: str, targets: list[str], defs: list[dict]) -> di
         content, own = dict(_content_lines(text)), {d["label"] for d in definitions({path: text})}
         marks[path] = [(no, label) for no, label in marks[path] if label not in own
                        and label in _REF.findall(re.sub(r"`[^`]*`", "", content.get(no, "")))]
-    links = [d for d in defs if d["link"]]
+    edges = [d for d in defs if d["edge"]]
     unmarked = []
-    for d in links:
+    for d in edges:
         for path in dict.fromkeys(parse_anchor(s)[1] for s in d["anchors"]):
             if d["file"] in targets and path not in known and not path.endswith(("/", *NO_COMMENTS)) \
                     and d["label"] not in [label for _, label in marks.get(path, [])] \
                     and _sh(root, "cat-file", "-e", f"{rev}:{path}").returncode == 0:
                 unmarked.append({"file": d["file"], "line": d["line"], "label": d["label"], "path": path})
-    # kh.py itself holds footnotes in its self-check, also where a repository carries a copy of the skill
+    # this script itself holds footnotes in its self-check, also where a repository carries a copy of the skill
     stray = [{"file": path, "line": no, "label": label} for path, found in sorted(marks.items())
-             if posixpath.basename(path) != "kh.py" for no, label in found
-             if not any(d["label"] == label and anchored(d, path) for d in links)]
+             if posixpath.basename(path) != "knowledge-health.py" for no, label in found
+             if not any(d["label"] == label and anchored(d, path) for d in edges)]
     files: dict[str, list[str]] = {}
     for d in defs:
         if d["file"] not in files.setdefault(d["label"], []):
@@ -645,10 +648,12 @@ def scan(root: str, paths: list[str] | None = None, rev: str = "HEAD", since: st
          base: str | None = None) -> dict:
     """{"rev", "since", "summary": {key: int for SUMMARY_KEYS}, "claims", "orphan", "undefined", "dead_refs", "duplicates",
     "unmarked", "stray", "label_clash", "cites_changed"}; the last is empty without since, and base is passed to dead_refs.
-    claims holds every claim, VALID included, as {"file", "line", "label", "claim", "premise", "link", "state", "reasons", "drift"},
+    claims holds every claim, VALID included, as {"file", "line", "label", "claim", "premise", "edge", "derived", "state",
+    "reasons", "drift"},
     judged from the first reference of each defined label; drift maps each anchor spec to drift() for SUSPECT and INVALID
     claims that have a verified sha (an unresolved heading or symbol counts its whole file), else {}. The summary's claims
-    and state counts leave premises out; premises counts them and premises_flagged those not VALID. orphan and undefined
+    and state counts leave premises out; premises counts them and premises_flagged those not VALID; derived
+    counts the derived ones among claims. orphan and undefined
     are [{"file", "line", "label"}] at the definition and the reference. Duplicates compare the targets with each other and
     with the working tree's README*.md and docs/**/*.md that are not targets."""
     files = target_files(root, paths)
@@ -689,7 +694,7 @@ def scan(root: str, paths: list[str] | None = None, rev: str = "HEAD", since: st
                 for spec, a in zip(d["anchors"], anchors):
                     dr[spec] = drift(root, d["verified"][0], rev, parse_anchor(spec)[1], a["range"] if a else None)
             claims.append({"file": f, "line": c["line"], "label": c["label"], "claim": c["claim"], "premise": d["premise"],
-                           "link": d["link"], "state": state, "reasons": reasons, "drift": dr})
+                           "edge": d["edge"], "derived": d["derived"], "state": state, "reasons": reasons, "drift": dr})
         orphan += [{"file": f, "line": no, "label": label} for label, (no, _) in defs.items() if label not in seen]
     others = {}
     # ponytail: README*.md at the top level only; walk deeper if per-directory READMEs hold knowledge too.
@@ -704,22 +709,22 @@ def scan(root: str, paths: list[str] | None = None, rev: str = "HEAD", since: st
                     others[rel] = _slurp(root, rel)
     dead = dead_refs(root, files, rev, since, base)
     everything = {f: _slurp(root, f) for f in target_files(root) if f not in texts} | texts
-    links = check_links(root, rev, files, definitions(everything))
+    edges = check_edges(root, rev, files, definitions(everything))
     cites = cites_changed(texts, changed, git(root, "ls-tree", "-r", "--name-only", rev).splitlines()) if changed else []
     dups = find_duplicates(texts, others)
     plain = [c for c in claims if not c["premise"]]
     premises = [c for c in claims if c["premise"]]
-    summary = {"files": len(files), "claims": len(plain),
+    summary = {"files": len(files), "claims": len(plain), "derived": sum(c["derived"] for c in plain),
                **{s: sum(c["state"] == s for c in plain) for s in ("VALID", "SUSPECT", "INVALID", "UNVERIFIED")},
                "premises": len(premises), "premises_flagged": sum(c["state"] != "VALID" for c in premises),
                "orphan": len(orphan), "undefined": len(undefined), "dead_refs": len(dead), "duplicates": len(dups),
-               **{k: len(v) for k, v in links.items()}}
+               **{k: len(v) for k, v in edges.items()}}
     return {"rev": rev, "since": since, "summary": summary, "claims": claims, "orphan": orphan,
-            "undefined": undefined, "dead_refs": dead, "duplicates": dups, **links, "cites_changed": cites}
+            "undefined": undefined, "dead_refs": dead, "duplicates": dups, **edges, "cites_changed": cites}
 
 
 def format_report(report: dict) -> str:
-    """Text for scan: the summary counts, then `file:line label [premise] [link] STATE reasons drift` for each claim that is not
+    """Text for scan: the summary counts, then `file:line label [premise] [edge] [derived] STATE reasons drift` for each claim that is not
     VALID, the newest anchor change first (claims without drift last, in file order), then orphan, undefined, dead refs,
     duplicates, unmarked, stray, label_clash and cites_changed."""
     def newest(c: dict) -> str:
@@ -729,7 +734,7 @@ def format_report(report: dict) -> str:
     for c in sorted((c for c in report["claims"] if c["state"] != "VALID"), key=newest, reverse=True):
         d = "  ".join(f"{spec}: " + ("not an ancestor" if v is None else f"{v['commits']} commits, {v['lines']} lines")
                       for spec, v in c["drift"].items())
-        mark = " premise" * c["premise"] + " link" * c["link"]
+        mark = " premise" * c["premise"] + " edge" * c["edge"] + " derived" * c["derived"]
         out.append(f"{c['file']}:{c['line']} {c['label']}{mark} {c['state']} {','.join(c['reasons'])} {d}".rstrip())
     out += [f"orphan {o['file']}:{o['line']} {o['label']}" for o in report["orphan"]]
     out += [f"undefined {u['file']}:{u['line']} {u['label']}" for u in report["undefined"]]
@@ -1153,9 +1158,10 @@ def _check_units() -> None:
     d = parse_definition('[^kh-a_1]: `x.md#Two words` `y.py::f` expect "say \\"hi\\"" reject "no" '
                          'verified 0123456789ab 01234567.89abcd')
     assert d == {"label": "a_1", "anchors": ["x.md#Two words", "y.py::f"], "expect": ['say "hi"'], "reject": ["no"],
-                 "premise": False, "link": False, "verified": ("0123456789ab", "01234567.89abcd")}, f"parse_definition, full line: {d}"
+                 "premise": False, "edge": False, "derived": False, "verified": ("0123456789ab", "01234567.89abcd")}, f"parse_definition, full line: {d}"
     d = parse_definition("[^kh-b]: `lib/`")
-    assert d == {"label": "b", "anchors": ["lib/"], "expect": [], "reject": [], "premise": False, "link": False, "verified": None}, \
+    assert d == {"label": "b", "anchors": ["lib/"], "expect": [], "reject": [], "premise": False, "edge": False,
+                 "derived": False, "verified": None}, \
         f"parse_definition: {d}"
     d = parse_definition('[^kh-p]: `premise.md` expect "premise" premise verified 0123456789ab 01234567.89abcd')
     assert d["premise"] and d["anchors"] == ["premise.md"] and d["expect"] == ["premise"] and d["verified"], \
@@ -1277,7 +1283,7 @@ def _check_units() -> None:
 
 def _check_scenario(root: str) -> None:
     x, y = "knowledge/x.md", "knowledge/y.md"
-    no_links = {"unmarked": 0, "stray": 0, "label_clash": 0}
+    no_edges = {"derived": 0, "unmarked": 0, "stray": 0, "label_clash": 0}
     labels = ["setup", "greet", "tool", "lib"]
     line = {label: _line(X_MD, f"[^kh-{label}]") for label in labels}
     _git(root, "init", "-q")
@@ -1311,7 +1317,7 @@ def _check_scenario(root: str) -> None:
     assert _states(r) == dict.fromkeys(labels, "VALID"), f"[1] every claim is VALID after stamp: {_states(r)}"
     assert r["summary"] == {"files": 4, "claims": 4, "VALID": 4, "SUSPECT": 0, "INVALID": 0, "UNVERIFIED": 0,
                             "premises": 0, "premises_flagged": 0,
-                            "orphan": 0, "undefined": 0, "dead_refs": 0, "duplicates": 0, **no_links}, \
+                            "orphan": 0, "undefined": 0, "dead_refs": 0, "duplicates": 0, **no_edges}, \
         f"[1][9] summary at C1 (the short `## Notes` repeated in README is no duplicate): {r['summary']}"
     code, out, _ = _run(root, ["scan"])
     assert code == 0, f"[11] scan exits 0 with nothing INVALID or dead: {code}\n{out}"
@@ -1383,7 +1389,7 @@ def _check_scenario(root: str) -> None:
         f"[7] undefined: {r['undefined']}"
     assert r["summary"] == {"files": 4, "claims": 5, "VALID": 0, "SUSPECT": 2, "INVALID": 2, "UNVERIFIED": 1,
                             "premises": 0, "premises_flagged": 0,
-                            "orphan": 1, "undefined": 1, "dead_refs": 0, "duplicates": 0, **no_links}, f"[7] summary: {r['summary']}"
+                            "orphan": 1, "undefined": 1, "dead_refs": 0, "duplicates": 0, **no_edges}, f"[7] summary: {r['summary']}"
 
     # [8] an identifier and a link target cited by knowledge leave the code
     _write(root, "config.py", 'DEFAULT_USER = "world"\n')
@@ -1439,7 +1445,7 @@ def _check_scenario(root: str) -> None:
     assert code == 1, f"[11] scan --json exits 1 with INVALID claims: {code}"
     assert json.loads(out)["summary"] == {"files": 3, "claims": 5, "VALID": 0, "SUSPECT": 2, "INVALID": 2,
                                           "UNVERIFIED": 1, "premises": 0, "premises_flagged": 0, "orphan": 1,
-                                          "undefined": 1, "dead_refs": 2, "duplicates": 1, **no_links}, f"[11] JSON summary: {out}"
+                                          "undefined": 1, "dead_refs": 2, "duplicates": 1, **no_edges}, f"[11] JSON summary: {out}"
     assert {c["label"] for c in json.loads(out)["claims"]} == {"setup", "greet", "tool", "lib", "new"}, \
         f"[11] JSON lists every claim: {out}"
     for argv in (["scan", "--bogus"], ["stamp", w], ["diff", x], ["nope"], ["strip"], ["signals", "missing.md"]):
@@ -1516,14 +1522,14 @@ def _check_signals(root: str) -> None:
     # naming both files does not document the tie; a claim anchored to both does
     _write(root, k, k_md + "\n`alpha.py` and `beta.py` exist.\n")
     assert "implicit_coupling alpha.py beta.py" in _run(root, ["signals"])[1], "files named apart are still implicit"
-    _write(root, k, k_md + "\nX and Y move together.[^kh-xy]\n\n[^kh-xy]: `alpha.py::X` `beta.py::Y` link\n")
+    _write(root, k, k_md + "\nX and Y move together.[^kh-xy]\n\n[^kh-xy]: `alpha.py::X` `beta.py::Y` edge\n")
     assert "implicit_coupling" not in _run(root, ["signals"])[1], "a claim anchored to both documents the tie"
 
 
 def _check_worktree(root: str) -> None:
-    """Code and knowledge edited together, and the two ends of a link."""
+    """Code and knowledge edited together, and the two nodes of an edge."""
     k = "knowledge/k.md"
-    claim = "TTL は両方で同じ値にする。[^kh-ttl]\n\n[^kh-ttl]: `a.py::TTL` `web/c.ts::TTL` link\n"
+    claim = "TTL は両方で同じ値にする。[^kh-ttl]\n\n[^kh-ttl]: `a.py::TTL` `web/c.ts::TTL` edge\n"
     _git(root, "init", "-q")
     base = {"a.py": "TTL = 60\n", "web/c.ts": "const TTL = 60\n", "old.py": "def gone():\n    pass\n",
             "knowledge/m.md": "# M\n\n`a.py` holds the TTL, and `gone` is unused.\n", k: claim}
@@ -1531,7 +1537,7 @@ def _check_worktree(root: str) -> None:
         _write(root, rel, text)
     _commit(root, "init", *base)
     code, out, _ = _run(root, ["scan"])
-    assert code == 1 and "no comment in a.py" in out and "no comment in web/c.ts" in out, f"both ends unmarked:\n{out}"
+    assert code == 1 and "no comment in a.py" in out and "no comment in web/c.ts" in out, f"both nodes unmarked:\n{out}"
 
     # one uncommitted change to the code, its comments and the knowledge can be stamped, and stays VALID once committed
     _write(root, "a.py", "# web/c.ts と同じ値にする。[^kh-ttl]\nTTL = 90\n")
@@ -1544,6 +1550,14 @@ def _check_worktree(root: str) -> None:
     _commit(root, "both", "a.py", "web/c.ts", k)
     code, out, _ = _run(root, ["scan"])
     assert code == 0 and "VALID=1" in out, f"VALID after the commit:\n{out}"
+
+    # a derived claim goes SUSPECT when any of its inputs changes
+    _write(root, "knowledge/d.md", "The two TTLs add up to 180.[^kh-sum]\n\n[^kh-sum]: `a.py::TTL` `web/c.ts::TTL` derived\n")
+    assert _run(root, ["stamp", "knowledge/d.md", "sum"])[0] == 0 and "derived=1" in _run(root, ["scan"])[1], "a derived claim"
+    _write(root, "a.py", _read(root, "a.py").replace("90", "95"))
+    assert "sum derived SUSPECT anchor_changed" in _run(root, ["scan"])[1], "an input changed"
+    _git(root, "checkout", "-q", "--", "a.py")
+    os.remove(os.path.join(root, "knowledge/d.md"))
 
     # an identifier removed while its knowledge file is edited is still a dead ref
     os.remove(os.path.join(root, "old.py"))
@@ -1558,11 +1572,11 @@ def _check_worktree(root: str) -> None:
     assert "dead_refs=0" in _run(root, ["scan"])[1], "words of a moved knowledge file are not dead refs"
     _commit(root, "moved", "docs")
 
-    # each way a link breaks: one end untracked away, a comment lost, the claim deleted, a label used twice
+    # each way an edge breaks: one node gone, a comment lost, the claim deleted, a label used twice
     _write(root, "web/c.ts", "const TTL = 90\n")
     assert "unmarked knowledge/k.md:3 ttl no comment in web/c.ts" in _run(root, ["scan", k])[1], "a lost comment"
     os.remove(os.path.join(root, "web/c.ts"))
-    assert "ttl link INVALID unresolved:web/c.ts::TTL" in _run(root, ["scan", k])[1], "a lost end"
+    assert "ttl edge INVALID unresolved:web/c.ts::TTL" in _run(root, ["scan", k])[1], "a lost node"
     _git(root, "checkout", "-q", "--", "web/c.ts")
     _write(root, "knowledge/n.md", "A is here.[^kh-ttl]\n\n[^kh-ttl]: `a.py`\n")
     assert "label_clash ttl knowledge/k.md knowledge/n.md" in _run(root, ["scan"])[1], "a label defined twice"
@@ -1593,7 +1607,7 @@ def main(argv: list[str]) -> int:
     if not argv:
         _self_check()
         return 0
-    parser = argparse.ArgumentParser(prog="kh.py", description=__doc__,
+    parser = argparse.ArgumentParser(prog="knowledge-health.py", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("scan")

@@ -17,7 +17,7 @@ timestamp: 2026-12-26T00:00:00Z
 - `gh-release`: 差分の中身から bump 種別を決め、最終的な変更だけで利用者向けのリリースノートを合成する。[^kh-judgment-gh-release]
 - `gh-pr-create`: PR の差分全体からタイトルと本文を合成し、更新時は差分から再現できない記述を残す。[^kh-judgment-gh-pr-create]
 - `concurrent-dev`: 依頼を依存と競合から波に分け、並列に作られた変更同士の一貫性をオーケストレーター自身が保つ。[^kh-judgment-concurrent-dev]
-- `knowledge-maintenance`: リポジトリだけを読んだ予測が外れた差分だけを書き、それで古くなった記述を置き換える。[^kh-judgment-knowledge-maintenance]
+- `knowledge-maintenance`: コードの周りの暗黙の知識と関係ごとに、knowledge として明示するかコードに任せるかを決める。[^kh-judgment-knowledge-maintenance]
 
 何をスキルにするかの基準もこの判断から決まる（[何をスキルにするか](/this-repo/what-to-make-a-skill.md)）。
 
@@ -61,4 +61,4 @@ timestamp: 2026-12-26T00:00:00Z
 [^kh-judgment-gh-release]: `skills/gh-release/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 f467b204.24f20b
 [^kh-judgment-gh-pr-create]: `skills/gh-pr-create/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 359bd909.6adc0b
 [^kh-judgment-concurrent-dev]: `skills/concurrent-dev/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 1ba45cc7.3a218e
-[^kh-judgment-knowledge-maintenance]: `skills/knowledge-maintenance/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 e90286ba.a864ef
+[^kh-judgment-knowledge-maintenance]: `skills/knowledge-maintenance/SKILL.md#スキル固有の判断` verified 541d4e23525b a7d2110a.50ee32

@@ -42,11 +42,11 @@ Skill の内容は 3 種類あり、それぞれ**異なるタイミングでロ
 
 ## 本リポジトリでの実例
 
-`knowledge-maintenance` がこの 3 層を体現している。SKILL.md（Level 2）は「何を書き、何を置き換えるか」の判断に集中させ、書き方と評価の手順は `references/`（Level 3）に分けて、必要になった局面でのみ読ませる。[^kh-levels-knowledge-maintenance]`inspect-web-traffic` も同様に、エスカレーション時の手順を `references/escalation.md` に分けている。詳細は [スキル執筆の規約](/this-repo/skill-authoring-conventions.md) と [ベストプラクティス](/agent-skills/authoring-best-practices.md)。
+`knowledge-maintenance` がこの 3 層を体現している。SKILL.md（Level 2）は「knowledge として明示するか、コードに任せるか」の判断に集中させ、書き方と評価の手順は `references/`（Level 3）に分けて、必要になった局面でのみ読ませる。[^kh-levels-knowledge-maintenance]`inspect-web-traffic` も同様に、エスカレーション時の手順を `references/escalation.md` に分けている。詳細は [スキル執筆の規約](/this-repo/skill-authoring-conventions.md) と [ベストプラクティス](/agent-skills/authoring-best-practices.md)。
 
 # Citations
 
 [1] Agent Skills Overview（platform docs）: https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview
 [2] Equipping agents for the real world with Agent Skills（engineering blog）: https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills
 
-[^kh-levels-knowledge-maintenance]: `skills/knowledge-maintenance/SKILL.md` expect "references/writing.md" expect "references/evaluation.md" verified 1d541a0ecfd5 6e236765.191d7a
+[^kh-levels-knowledge-maintenance]: `skills/knowledge-maintenance/SKILL.md` expect "references/writing.md" expect "references/evaluation.md" verified 541d4e23525b 8c757b80.6ac4d6

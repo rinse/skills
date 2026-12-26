@@ -434,7 +434,7 @@
 - **要点**：
   - Swimm の現行の `sw.md` は、本文中のタグで結びつける。`<SwmSnippet path line>` は開始行と元のコード、`<SwmToken path pos line-data>` は行の原文を保存し、`<SwmPath>` はパスを指す。現行の形式はコミットも blob のハッシュも持たない。旧形式は frontmatter の `file_blobs` にパスと blob の SHA を持っていた。
   - Swimm は、行のマーカー、行番号、トークンの参照、変更量、ファイルの履歴で要素を再特定し、全履歴を要する（浅いクローンでは動かない）。変更が無いかスコアが閾値を超えれば自動で同期し、トークンとパスの改名は 1 対 1 で置き換える。閾値未満と削除は人に再選択を求める（"We'd rather ask you to reselect a snippet than offer a strange suggestion."）。CI の検査が失敗すると、PR をブロックするか issue を作る。
-  - IBM ELM は、リンクが新規か不明のとき、またはどちらかの端の内容が変わったときにリンクを suspect にし、valid か invalid は人が設定する。判定は「版 X の内容、リンクの種別、版 Y の内容」に紐づき、内容が元に戻れば前の判定を再利用する。
+  - IBM ELM は、リンクが新規か不明のとき、またはリンクでつながる成果物のどちらかの内容が変わったときにリンクを suspect にし、valid か invalid は人が設定する。判定は「版 X の内容、リンクの種別、版 Y の内容」に紐づき、内容が元に戻れば前の判定を再利用する。
   - Claude Code のドキュメント（原文）："Block-level HTML comments (`<!-- maintainer notes -->`) in CLAUDE.md files are stripped before the content is injected into Claude's context. … Comments inside code blocks are preserved. When you open a CLAUDE.md file directly with the Read tool, comments remain visible." 除去が明記されているのは CLAUDE.md だけで、Read で読む `knowledge/*.md` では HTML コメントもトークンを消費する。MEMORY.md は先頭 200 行か 25KB まで読まれ、CLAUDE.md は 200 行未満が推奨される。InstructionsLoaded フックがある。
   - Claude Code の `/doctor prompt-audit` が、存在しない参照、古い指示、矛盾を探すと記録されているが、未確認である。確かめられれば、FR-4 との重なりと、コミットを基準にしたドリフトという本スキルの差を切り分ける材料になる。
   - 既存の記法：g3doc の `<!--* freshness: {owner: '...' reviewed: 'yyyy-mm-dd'} *-->`、markdown-link-check の `<!-- markdown-link-check-disable -->`、Vale の `<!-- vale off -->`。
