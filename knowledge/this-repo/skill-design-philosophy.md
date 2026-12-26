@@ -61,4 +61,4 @@ timestamp: 2026-12-26T00:00:00Z
 [^kh-judgment-gh-release]: `skills/gh-release/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 f467b204.24f20b
 [^kh-judgment-gh-pr-create]: `skills/gh-pr-create/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 359bd909.6adc0b
 [^kh-judgment-concurrent-dev]: `skills/concurrent-dev/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 1ba45cc7.3a218e
-[^kh-judgment-knowledge-maintenance]: `skills/knowledge-maintenance/SKILL.md#スキル固有の判断` verified 541d4e23525b a7d2110a.50ee32
+[^kh-judgment-knowledge-maintenance]: `skills/knowledge-maintenance/SKILL.md#スキル固有の判断` verified 73decec885c6 8b8043fa.50ee32

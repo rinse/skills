@@ -49,4 +49,4 @@ Skill の内容は 3 種類あり、それぞれ**異なるタイミングでロ
 [1] Agent Skills Overview（platform docs）: https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview
 [2] Equipping agents for the real world with Agent Skills（engineering blog）: https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills
 
-[^kh-levels-knowledge-maintenance]: `skills/knowledge-maintenance/SKILL.md` expect "references/writing.md" expect "references/evaluation.md" verified 541d4e23525b 8c757b80.6ac4d6
+[^kh-levels-knowledge-maintenance]: `skills/knowledge-maintenance/SKILL.md` expect "references/writing.md" expect "references/evaluation.md" verified 73decec885c6 f7efc5d7.6ac4d6

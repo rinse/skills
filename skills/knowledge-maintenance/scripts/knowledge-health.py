@@ -5,12 +5,13 @@ A claim in the knowledge (by default AGENTS.md, CLAUDE.md, knowledge/**/*.md and
 reference `[^kh-<label>]`. The definition, written on one line, names the code it rests on:
 
     [^kh-<label>]: `<anchor>` [`<anchor>` ...] [expect "<text>"]... [reject "<text>"]... [premise] [edge] [derived]
-        [verified <sha12> <digest>]
+        [external] [verified <sha12> <digest>]
 
 premise marks the premise that a decision's stated reason rests on; premises are counted apart from the other claims.
 edge marks a relation between its anchored nodes that the code does not express. A comment in each anchored file carries the
 same `[^kh-<label>]`, so whoever edits one node sees the other. Files that hold no comments (.json, .ipynb, .csv, .tsv) are exempt.
 derived marks a result computed from the code; its anchors are the inputs of that computation.
+external marks knowledge whose ground lies outside the repository; its anchors are the code to review when it changes.
 
     `path`          the whole file (`path/` is the directory's file list)
     `path#Heading`  a Markdown section, up to the next heading of the same or a shallower level
@@ -72,7 +73,7 @@ import tarfile
 import tempfile
 from urllib.parse import unquote
 
-SUMMARY_KEYS = ("files", "claims", "derived", "VALID", "SUSPECT", "INVALID", "UNVERIFIED", "premises", "premises_flagged",
+SUMMARY_KEYS = ("files", "claims", "derived", "external", "VALID", "SUSPECT", "INVALID", "UNVERIFIED", "premises", "premises_flagged",
                 "orphan", "undefined", "dead_refs", "duplicates", "unmarked", "stray", "label_clash")
 WORKTREE = "WORKTREE"  # the --rev default of scan, stamp and diff
 NO_COMMENTS = (".json", ".ipynb", ".csv", ".tsv")
@@ -147,7 +148,7 @@ _FENCE = re.compile(r"^\s*(```|~~~)")
 _HEAD = re.compile(r"^\s{0,3}#{1,6}\s")
 _LIST = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 _TOKEN = re.compile(r'`([^`]*)`|\b(expect|reject)\s+"((?:[^"\\]|\\.)*)"|\bverified\s+([0-9a-f]{12})\s+([0-9a-f]{8}\.[0-9a-f]{6})'
-                    r'|\b(premise|edge|derived)\b')
+                    r'|\b(premise|edge|derived|external)\b')
 
 
 def _content_lines(text: str):
@@ -171,13 +172,13 @@ def _content_lines(text: str):
 
 def parse_definition(line: str) -> dict | None:
     """`[^kh-...]:` line -> {"label", "anchors": [spec], "expect": [text], "reject": [text], "premise": bool, "edge": bool,
-    "derived": bool, "verified": (sha12, digest) | None}, else None.
+    "derived": bool, "external": bool, "verified": (sha12, digest) | None}, else None.
     label excludes `kh-`; anchors are the backquoted specs; `\\"` inside a quoted text is a quote."""
     m = _DEF.match(line.rstrip("\r\n"))
     if not m:
         return None
     d = {"label": m.group(1), "anchors": [], "expect": [], "reject": [], "premise": False, "edge": False, "derived": False,
-         "verified": None}
+         "external": False, "verified": None}
     for t in _TOKEN.finditer(m.group(2)):
         if t.group(1) is not None:
             d["anchors"].append(t.group(1))
@@ -648,12 +649,12 @@ def scan(root: str, paths: list[str] | None = None, rev: str = "HEAD", since: st
          base: str | None = None) -> dict:
     """{"rev", "since", "summary": {key: int for SUMMARY_KEYS}, "claims", "orphan", "undefined", "dead_refs", "duplicates",
     "unmarked", "stray", "label_clash", "cites_changed"}; the last is empty without since, and base is passed to dead_refs.
-    claims holds every claim, VALID included, as {"file", "line", "label", "claim", "premise", "edge", "derived", "state",
+    claims holds every claim, VALID included, as {"file", "line", "label", "claim", "premise", "edge", "derived", "external", "state",
     "reasons", "drift"},
     judged from the first reference of each defined label; drift maps each anchor spec to drift() for SUSPECT and INVALID
     claims that have a verified sha (an unresolved heading or symbol counts its whole file), else {}. The summary's claims
     and state counts leave premises out; premises counts them and premises_flagged those not VALID; derived
-    counts the derived ones among claims. orphan and undefined
+    and external count those among claims. orphan and undefined
     are [{"file", "line", "label"}] at the definition and the reference. Duplicates compare the targets with each other and
     with the working tree's README*.md and docs/**/*.md that are not targets."""
     files = target_files(root, paths)
@@ -694,7 +695,8 @@ def scan(root: str, paths: list[str] | None = None, rev: str = "HEAD", since: st
                 for spec, a in zip(d["anchors"], anchors):
                     dr[spec] = drift(root, d["verified"][0], rev, parse_anchor(spec)[1], a["range"] if a else None)
             claims.append({"file": f, "line": c["line"], "label": c["label"], "claim": c["claim"], "premise": d["premise"],
-                           "edge": d["edge"], "derived": d["derived"], "state": state, "reasons": reasons, "drift": dr})
+                           "edge": d["edge"], "derived": d["derived"], "external": d["external"],
+                           "state": state, "reasons": reasons, "drift": dr})
         orphan += [{"file": f, "line": no, "label": label} for label, (no, _) in defs.items() if label not in seen]
     others = {}
     # ponytail: README*.md at the top level only; walk deeper if per-directory READMEs hold knowledge too.
@@ -715,6 +717,7 @@ def scan(root: str, paths: list[str] | None = None, rev: str = "HEAD", since: st
     plain = [c for c in claims if not c["premise"]]
     premises = [c for c in claims if c["premise"]]
     summary = {"files": len(files), "claims": len(plain), "derived": sum(c["derived"] for c in plain),
+               "external": sum(c["external"] for c in plain),
                **{s: sum(c["state"] == s for c in plain) for s in ("VALID", "SUSPECT", "INVALID", "UNVERIFIED")},
                "premises": len(premises), "premises_flagged": sum(c["state"] != "VALID" for c in premises),
                "orphan": len(orphan), "undefined": len(undefined), "dead_refs": len(dead), "duplicates": len(dups),
@@ -724,7 +727,7 @@ def scan(root: str, paths: list[str] | None = None, rev: str = "HEAD", since: st
 
 
 def format_report(report: dict) -> str:
-    """Text for scan: the summary counts, then `file:line label [premise] [edge] [derived] STATE reasons drift` for each claim that is not
+    """Text for scan: the summary counts, then `file:line label [premise] [edge] [derived] [external] STATE reasons drift` for each claim that is not
     VALID, the newest anchor change first (claims without drift last, in file order), then orphan, undefined, dead refs,
     duplicates, unmarked, stray, label_clash and cites_changed."""
     def newest(c: dict) -> str:
@@ -734,7 +737,7 @@ def format_report(report: dict) -> str:
     for c in sorted((c for c in report["claims"] if c["state"] != "VALID"), key=newest, reverse=True):
         d = "  ".join(f"{spec}: " + ("not an ancestor" if v is None else f"{v['commits']} commits, {v['lines']} lines")
                       for spec, v in c["drift"].items())
-        mark = " premise" * c["premise"] + " edge" * c["edge"] + " derived" * c["derived"]
+        mark = " premise" * c["premise"] + " edge" * c["edge"] + " derived" * c["derived"] + " external" * c["external"]
         out.append(f"{c['file']}:{c['line']} {c['label']}{mark} {c['state']} {','.join(c['reasons'])} {d}".rstrip())
     out += [f"orphan {o['file']}:{o['line']} {o['label']}" for o in report["orphan"]]
     out += [f"undefined {u['file']}:{u['line']} {u['label']}" for u in report["undefined"]]
@@ -1158,10 +1161,11 @@ def _check_units() -> None:
     d = parse_definition('[^kh-a_1]: `x.md#Two words` `y.py::f` expect "say \\"hi\\"" reject "no" '
                          'verified 0123456789ab 01234567.89abcd')
     assert d == {"label": "a_1", "anchors": ["x.md#Two words", "y.py::f"], "expect": ['say "hi"'], "reject": ["no"],
-                 "premise": False, "edge": False, "derived": False, "verified": ("0123456789ab", "01234567.89abcd")}, f"parse_definition, full line: {d}"
+                 "premise": False, "edge": False, "derived": False, "external": False,
+                 "verified": ("0123456789ab", "01234567.89abcd")}, f"parse_definition, full line: {d}"
     d = parse_definition("[^kh-b]: `lib/`")
     assert d == {"label": "b", "anchors": ["lib/"], "expect": [], "reject": [], "premise": False, "edge": False,
-                 "derived": False, "verified": None}, \
+                 "derived": False, "external": False, "verified": None}, \
         f"parse_definition: {d}"
     d = parse_definition('[^kh-p]: `premise.md` expect "premise" premise verified 0123456789ab 01234567.89abcd')
     assert d["premise"] and d["anchors"] == ["premise.md"] and d["expect"] == ["premise"] and d["verified"], \
@@ -1283,7 +1287,7 @@ def _check_units() -> None:
 
 def _check_scenario(root: str) -> None:
     x, y = "knowledge/x.md", "knowledge/y.md"
-    no_edges = {"derived": 0, "unmarked": 0, "stray": 0, "label_clash": 0}
+    no_edges = {"derived": 0, "external": 0, "unmarked": 0, "stray": 0, "label_clash": 0}
     labels = ["setup", "greet", "tool", "lib"]
     line = {label: _line(X_MD, f"[^kh-{label}]") for label in labels}
     _git(root, "init", "-q")
@@ -1556,6 +1560,14 @@ def _check_worktree(root: str) -> None:
     assert _run(root, ["stamp", "knowledge/d.md", "sum"])[0] == 0 and "derived=1" in _run(root, ["scan"])[1], "a derived claim"
     _write(root, "a.py", _read(root, "a.py").replace("90", "95"))
     assert "sum derived SUSPECT anchor_changed" in _run(root, ["scan"])[1], "an input changed"
+    _git(root, "checkout", "-q", "--", "a.py")
+    os.remove(os.path.join(root, "knowledge/d.md"))
+
+    # an external claim keeps its mark when the code it governs changes
+    _write(root, "knowledge/d.md", "The customer asked for 90.[^kh-ask]\n\n[^kh-ask]: `a.py::TTL` external\n")
+    assert _run(root, ["stamp", "knowledge/d.md", "ask"])[0] == 0 and "external=1" in _run(root, ["scan"])[1], "an external claim"
+    _write(root, "a.py", _read(root, "a.py").replace("90", "95"))
+    assert "ask external SUSPECT anchor_changed" in _run(root, ["scan"])[1], "the governed code changed"
     _git(root, "checkout", "-q", "--", "a.py")
     os.remove(os.path.join(root, "knowledge/d.md"))
 
