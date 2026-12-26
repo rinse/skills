@@ -15,7 +15,6 @@ const NAME_MAX = 64;
 const DESCRIPTION_MAX = 1024;
 const METADATA_BUDGET = 400; // ~100 tokens at 4 chars per token, the always-loaded Level 1 budget
 const BODY_LINES_MAX = 500;
-const BODY_TOKENS_MAX = 5000; // the Level 2 budget, loaded each time the skill triggers
 const HEADING_WIDTH_MAX = 42; // display columns, about 21 full-width characters
 
 // ponytail: counts every non-ASCII character as 2 columns, which fits Japanese headings; use a real East Asian Width table if other scripts appear
@@ -23,15 +22,6 @@ function displayWidth(text) {
   let width = 0;
   for (const ch of text) width += ch.codePointAt(0) > 0x7f ? 2 : 1;
   return width;
-}
-
-// ponytail: a linear fit to the token counts Claude reported for six Japanese skill bodies (within 5%), whose ASCII is mostly
-// code and paths; it reads high for English prose. Ask the token counting API if the exact number matters.
-function estimateTokens(text) {
-  let ascii = 0;
-  let other = 0;
-  for (const ch of text) ch.codePointAt(0) > 0x7f ? other++ : ascii++;
-  return Math.round(ascii * 0.45 + other * 0.95);
 }
 
 function headingWarnings(markdown, label) {
@@ -112,8 +102,6 @@ function lint(dirName, text, exists) {
 
   const bodyLines = fm.body.split('\n').length;
   if (bodyLines > BODY_LINES_MAX) warnings.push(`body is ${bodyLines} lines; move rarely needed material to references/ (aim for under ${BODY_LINES_MAX})`);
-  const bodyTokens = estimateTokens(fm.body);
-  if (bodyTokens > BODY_TOKENS_MAX) warnings.push(`body is about ${bodyTokens} tokens (estimated); move material not needed on every run to references/ (aim for under ${BODY_TOKENS_MAX})`);
 
   return { errors, warnings };
 }
@@ -137,9 +125,6 @@ function selfCheck() {
   assert.match(errorsOf('foo', ok.replace('description: Do X. Use when Y.\n', '')), /description is missing/);
   assert.match(errorsOf('foo', '# no frontmatter\n'), /frontmatter/);
   assert.match(lint('foo', ok.replace('Do X.', 'x'.repeat(500)), all).warnings.join(), /aim for about/);
-  assert.strictEqual(estimateTokens('a'.repeat(100) + 'あ'.repeat(100)), 140);
-  assert.doesNotMatch(lint('foo', ok + 'あ'.repeat(5000), all).warnings.join(), /tokens \(estimated\)/);
-  assert.match(lint('foo', ok + 'あ'.repeat(5500), all).warnings.join(), /tokens \(estimated\)/);
   assert.deepStrictEqual(headingWarnings('## 会話からワークフローとユーザーの訂正を拾う\n', 'f'), []);
   assert.strictEqual(headingWarnings('## 会話からワークフローとユーザーの訂正を必ず拾う\n', 'f').length, 1);
   assert.deepStrictEqual(headingWarnings('```\n## 会話からワークフローとユーザーの訂正を必ず拾う\n```\n', 'f'), []);
