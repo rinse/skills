@@ -1,6 +1,6 @@
-# knowledge-health の先行研究と先行事例
+# ナレッジの評価の先行研究と先行事例
 
-この文書は、knowledge-health の設計の根拠になった先行研究と先行事例を、健全度、価値、網羅度、指標の評価、実務の事例の軸ごとに並べる。
+この文書は、knowledge-maintenance の評価の設計の根拠になった先行研究と先行事例を、健全度、価値、網羅度、指標の評価、実務の事例の軸ごとに並べる。
 各項目には、書誌、要点、要件への反映、段階を書く。
 要件の番号は [requirements.md](requirements.md) のものである。
 精読した 5 件（DOCER、stale_fix のラベルの作り方、Gloaguen et al.、Tang et al.、アンカーとメタデータの置き場所）は、設計に移した規則まで書く。
@@ -438,12 +438,12 @@
   - Claude Code のドキュメント（原文）："Block-level HTML comments (`<!-- maintainer notes -->`) in CLAUDE.md files are stripped before the content is injected into Claude's context. … Comments inside code blocks are preserved. When you open a CLAUDE.md file directly with the Read tool, comments remain visible." 除去が明記されているのは CLAUDE.md だけで、Read で読む `knowledge/*.md` では HTML コメントもトークンを消費する。MEMORY.md は先頭 200 行か 25KB まで読まれ、CLAUDE.md は 200 行未満が推奨される。InstructionsLoaded フックがある。
   - Claude Code の `/doctor prompt-audit` が、存在しない参照、古い指示、矛盾を探すと記録されているが、未確認である。確かめられれば、FR-4 との重なりと、コミットを基準にしたドリフトという本スキルの差を切り分ける材料になる。
   - 既存の記法：g3doc の `<!--* freshness: {owner: '...' reviewed: 'yyyy-mm-dd'} *-->`、markdown-link-check の `<!-- markdown-link-check-disable -->`、Vale の `<!-- vale off -->`。
-  - OKF v0.2 の concept は、frontmatter に `generated {by, at}`、`verified {by, at}` のリスト、`status`、`stale_after`、`sources`（`resource` が必須、`id` は任意）を持つ。主張単位の出典は脚注で示し、"The footnote label is the join key into `sources`" とされる。節単位のメタデータは無く、信用のスコアは保存しない。v0.1 から v0.2 への破壊的変更として、`timestamp` が `generated.at` に、本文の `# Citations` が `sources` に移った。2026-12-11 の時点で、okf-knowledge の `references/okf-spec.md` とこのリポジトリの `knowledge/` は v0.1 の形式である。
+  - OKF v0.2 の concept は、frontmatter に `generated {by, at}`、`verified {by, at}` のリスト、`status`、`stale_after`、`sources`（`resource` が必須、`id` は任意）を持つ。主張単位の出典は脚注で示し、"The footnote label is the join key into `sources`" とされる。節単位のメタデータは無く、信用のスコアは保存しない。v0.1 から v0.2 への破壊的変更として、`timestamp` が `generated.at` に、本文の `# Citations` が `sources` に移った。2026-12-11 の時点で、knowledge-maintenance の `references/okf-spec.md` とこのリポジトリの `knowledge/` は v0.1 の形式である。
   - 置き場所の比較：解析のしやすさはどの案も同等である。差は、主張の編集、移動、削除でメタデータが一緒に動くかと、PR の衝突が局所的かにある。frontmatter は OKF の `verified` と整合し本文を汚さないが、主張から離れて孤立し、衝突が集中し、AGENTS.md と CLAUDE.md では前提にできない。HTML コメントは主張と一緒に動き、衝突が局所的で、描画では見えないが、除去が明記されているのは CLAUDE.md だけで、Read で読む knowledge では 1 主張あたり数十トークンを消費する。別ファイルの JSON はコンテキストのトークンを消費しないが、文言を直すと対応が切れ、衝突が増える。どの案でも、squash や rebase で検証のコミットが辿れなくなる。
 - **設計に移した規則**：
   - メタデータは、主張の文末の脚注の参照と、行頭の定義 1 行に置く（§5.1）。AGENTS.md と CLAUDE.md にも同じ書き方が使え、標準ライブラリで 1 行単位に読み書きでき、衝突はその行で済む。OKF v0.2 の `sources` に置くと frontmatter の入れ子を書き換えることになるので使わない。OKF v0.2 も主張単位の出典は脚注で示している。
   - 検証の記録には、コミットとアンカーの内容のハッシュ（digest）の両方を持つ（§5.4）。digest は squash や rebase の後も働き、内容が元に戻れば前の照合が有効になる。IBM ELM の判定の再利用と、Swimm の旧形式の blob のハッシュと同じ考え方である。
-  - 確信できない変更を人に戻す Swimm の方針に対して、本スキルではエージェントが差分を読んで主張を直し、削除だけを利用者に確認する（FR-6、NFR-6）。
+  - 確信できない変更を人に戻す Swimm の方針に対して、本スキルではエージェントが差分を読んで偽と確かめた主張を直し、確かめていない主張の削除だけを利用者に確認する（FR-6、NFR-6）。
   - ドリフトの計測には検証のコミットまで辿れる履歴が要る（NFR-2）。CI では全履歴を取得する（FR-19 の後の段階）。
 - **要件への反映**：§5.1、§5.4、FR-6、FR-19、NFR-2、NFR-6。
 - **段階**：v1。

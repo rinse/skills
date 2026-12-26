@@ -3,7 +3,7 @@ type: Design Principle
 title: スキル設計の思想
 description: スキル固有の判断と機械作業を分離し、合成主義で出力を組み立てる本リポジトリ共通の設計思想と、アクションスキルの共通骨格。
 tags: [skill-authoring, design-principle, philosophy]
-timestamp: 2026-11-30T00:00:00Z
+timestamp: 2026-12-26T00:00:00Z
 ---
 
 個々のスキルの手順の裏にある、繰り返し現れる設計上の判断。これを掴むと「なぜこのスキルはこう書かれているか」が読める。
@@ -14,10 +14,10 @@ timestamp: 2026-11-30T00:00:00Z
 **スキル固有の判断**とは、機械的なコマンドでは埋められず、そのスキルが無ければエージェントが誤るか、ユーザーの期待と違う振る舞いをする判断を指す。
 現在は全スキルがこの形に揃っている。
 
-- `gh-release`: 差分の中身から bump 種別を決め、最終的な変更だけで利用者向けのリリースノートを合成する。
-- `gh-pr-create`: PR の差分全体からタイトルと本文を合成し、更新時は差分から再現できない記述を残す。
-- `concurrent-dev`: 依頼を依存と競合から波に分け、並列に作られた変更同士の一貫性をオーケストレーター自身が保つ。
-- `okf-knowledge`: 知見のうち残す価値のあるものを選び、既存 concept の更新か新規作成かを決める。
+- `gh-release`: 差分の中身から bump 種別を決め、最終的な変更だけで利用者向けのリリースノートを合成する。[^kh-judgment-gh-release]
+- `gh-pr-create`: PR の差分全体からタイトルと本文を合成し、更新時は差分から再現できない記述を残す。[^kh-judgment-gh-pr-create]
+- `concurrent-dev`: 依頼を依存と競合から波に分け、並列に作られた変更同士の一貫性をオーケストレーター自身が保つ。[^kh-judgment-concurrent-dev]
+- `knowledge-maintenance`: リポジトリだけを読んだ予測が外れた差分だけを書き、それで古くなった記述を置き換える。[^kh-judgment-knowledge-maintenance]
 
 何をスキルにするかの基準もこの判断から決まる（[何をスキルにするか](/this-repo/what-to-make-a-skill.md)）。
 
@@ -55,5 +55,10 @@ timestamp: 2026-11-30T00:00:00Z
 
 # Citations
 
-[1] `skills/gh-release/SKILL.md`, `skills/gh-pr-create/SKILL.md`, `skills/concurrent-dev/SKILL.md`, `skills/okf-knowledge/SKILL.md`, `skills/git-init/SKILL.md` の本文。
+[1] `skills/gh-release/SKILL.md`, `skills/gh-pr-create/SKILL.md`, `skills/concurrent-dev/SKILL.md`, `skills/knowledge-maintenance/SKILL.md`, `skills/git-init/SKILL.md` の本文。
 [2] 公式の設計原則: [スキル執筆のベストプラクティス](/agent-skills/authoring-best-practices.md)
+
+[^kh-judgment-gh-release]: `skills/gh-release/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 f467b204.24f20b
+[^kh-judgment-gh-pr-create]: `skills/gh-pr-create/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 359bd909.6adc0b
+[^kh-judgment-concurrent-dev]: `skills/concurrent-dev/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 1ba45cc7.3a218e
+[^kh-judgment-knowledge-maintenance]: `skills/knowledge-maintenance/SKILL.md#スキル固有の判断` verified 1d541a0ecfd5 e90286ba.a864ef
