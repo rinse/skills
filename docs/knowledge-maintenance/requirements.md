@@ -150,7 +150,7 @@ Gloaguen et al. の推奨も同じ方向にあり、README にない指示（独
 
 ## 4. 利用形態と前提
 
-- **形態**：Agent Skills 形式の 1 つのスキル `knowledge-maintenance`。SKILL.md が書き直しの手順を持ち、書き方と評価は必要なときに読む reference に置く。
+- **形態**：Agent Skills 形式の 1 つのスキル `knowledge-maintenance`。SKILL.md が書くかの判断と書き直しの手順を持ち、書き方、評価、外部知識、Derived knowledge の扱いは必要なときに読む reference に置く。
 - **起動の場面（v1）**：利用者に点検を依頼されたとき、PR の差分を起点に点検するとき（`--since <rev>`）、採点を依頼されたとき（FR-26）、再生成を依頼されたとき（FR-10）。
 - **スキル群の慣習**：
   - SKILL.md 本体にはスキル固有の判断だけを書き、約 5k トークン以内に収める。

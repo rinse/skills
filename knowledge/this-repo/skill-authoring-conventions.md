@@ -40,4 +40,4 @@ timestamp: 2026-12-26T00:00:00Z
 [1] リポジトリ内の全 SKILL.md（`skills/*/SKILL.md`）を読み比べて抽出。
 [2] frontmatter フィールドの公式仕様: [Skill フォーマットと段階的開示](/agent-skills/skill-format-and-loading.md)
 
-[^kh-split-knowledge-maintenance]: `skills/knowledge-maintenance/references/` expect "references/writing.md" expect "references/evaluation.md" verified 1d541a0ecfd5 21730722.8cf897
+[^kh-split-knowledge-maintenance]: `skills/knowledge-maintenance/references/` expect "references/writing.md" expect "references/evaluation.md" verified 6e846bf3b3b7 b22b96f6.8cf897
