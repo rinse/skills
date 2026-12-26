@@ -6,7 +6,7 @@
 
 - 場所は、指定が無ければプロジェクトルート直下の `knowledge/` にする。git 管理下なら `git rev-parse --show-toplevel` の出力を、git 管理外ならカレントディレクトリをプロジェクトルートとし、曖昧なら利用者に尋ねる。
 - リポジトリに別の構成の knowledge（`docs/` など）が既にあり、対象がそこで扱われているなら、そのファイルを書き直す。`knowledge/` に二重に書かない。
-- 書式は Open Knowledge Format（OKF）に従う。concept の frontmatter、index.md、log.md を書く前に [okf-spec.md](okf-spec.md) を読む。
+- 書式は Open Knowledge Format（OKF）に従う。concept、index.md、log.md を新しく作る前に [okf-spec.md](okf-spec.md) を読む。
 - 日本語で書く場合、technical-writing-ja が利用可能ならその規範に従う。
 
 ## 1 つの対象につき 1 concept に切る

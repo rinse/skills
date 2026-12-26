@@ -1,6 +1,6 @@
 ---
 name: knowledge-maintenance
-description: Keep a repository's knowledge (knowledge/, docs/, AGENTS.md) true, making explicit only the constraints and relations its code leaves implicit. Use when recording insights, after changing code or when a user or review overturns a decision, or to audit or score knowledge (知見をまとめて, ナレッジを点検して, audit the docs). Not for agent memory.
+description: Keep a repository's knowledge (knowledge/, docs/, AGENTS.md) true, making explicit only the constraints and relations its code leaves implicit. Use when creating a repository's knowledge, recording insights, after changing code or when a user or review overturns a decision, or to audit or score knowledge (知見をまとめて, ナレッジを点検して, audit the docs). Not for agent memory.
 license: MIT
 metadata:
   author: rinse <rinse418@gmail.com>
@@ -19,7 +19,11 @@ metadata:
 
 コードに任せられるものまで書くと、コードだけが変わったときに食い違う写しになる。任せられないものを書かないと、知らずにコードを変えた人を止めるものが無い。
 
-候補は、リポジトリだけを読んで立てた予測が外れた箇所から挙げる。実行したら失敗した、別のファイルも直さないと動かなかった、提案を利用者が覆した、レビューで不備を指摘された、といった箇所である。
+候補は次の 2 つから挙げる。
+
+- **外れた予測**：リポジトリだけを読んで立てた予測が、作業の中で外れた箇所。実行したら失敗した、別のファイルも直さないと動かなかった、提案を利用者が覆した、レビューで不備を指摘された、といった箇所である。
+- **一緒に変わるファイル**：git の履歴で同時に変わっているのに、互いを名指ししないファイルの組。`coupling` で挙げる。knowledge を新しく作るときと、暗黙の関係を探すときは全体を、コードを変えたときは変えたファイルを含む組だけを見る。
+
 候補ごとに、リポジトリと既存の knowledge を検索してから、次の問いを上から順に当てる。
 
 | 問い | Yes のときの判断 |
@@ -63,20 +67,51 @@ knowledge とは、コンパイル時にチェックされるコード上のグ�
 
 ## Knowledge を書くきっかけ
 
-AGENTS.md（無ければ CLAUDE.md）に、このスキルを使うきっかけの 1 行が無ければ、[references/writing.md](references/writing.md) の文を足して報告する。
+AGENTS.md（無ければ CLAUDE.md）に、このスキルを使うきっかけの 1 行が無ければ、[references/writing.md](references/writing.md) の文を足して報告する。どちらのファイルも無ければ、作ってよいかを利用者に尋ねる。
+
+### Knowledge を新しく作るとき
+
+knowledge の無いリポジトリに初めて書くときと、既にあるリポジトリで暗黙の関係を探すよう頼まれたときは、作業で外れた予測に加えて、git の履歴から暗黙のエッジの候補を読み出す。git 管理外なら、この手順は飛ばす。
+
+```
+python3 <このスキルのディレクトリ>/scripts/knowledge-health.py coupling
+```
+
+- 引数は付けない。PATH を渡すと、knowledge とみなすファイルがそれだけになり、他の knowledge に書かれた関係も未記載として出る。
+- 出てくるのは、何度も一緒に変わったか、同じ書き換え（`30` を `60` にするなど）が同じコミットで両方に入ったのに、互いを名指しせず、両方をアンカーに持つ主張も無い組である。
+- 一度に変えたファイルが少ないコミットほど、また同じ書き換えの入ったコミットほど重く数えた `score` の高い順に並ぶので、上から読む。組が多くて読み切れなければ、どこまで読んだかを報告する。
+- `same_edits` は両方に入った同じ書き換えの数である。多い組は、値を揃えているか、片方がもう片方の写しであることが多い。
+- 一緒に変わったことは、関係がある証拠にならない。組ごとに、`commits` に出たコミットの差分と今のコードを読み、片方だけを変えると何が壊れるかを言える組だけを残す。自明な組（マニフェストとロックファイル、生成物と生成元、同名のテストと実装）と、一括の書式変更や規約の変更で一緒に変わっただけの組は除く。
+- 残った組を先の問いに当て、明示するものは暗黙のエッジとして書く。依頼が、特定の知見の記録だけか、関係を探すことだけなら、書かずに候補として報告する。
+- 残る組が無ければ、履歴からは何も書かない。リポジトリの概観やディレクトリの一覧で埋めない。
+- 最初の行に `shallow` が出たら、履歴が途中で切れていて組を見落とす。`git fetch --unshallow` を実行してよいかを利用者に尋ね、取得しないなら、履歴は一部しか見ていないと報告する。
 
 ### コードを変えたとき
 
-コミットの前に、変更が触れた knowledge を探す。既にコミットしたなら、`HEAD` の代わりにベースブランチとの merge-base を渡す。
+コミットの前に、変更が触れた knowledge と、変えたファイルと一緒に変わってきたファイルを探す。既にコミットしたなら、`HEAD` の代わりにベースブランチとの merge-base を渡す。
 
 ```
 python3 <このスキルのディレクトリ>/scripts/knowledge-health.py scan --since HEAD
+python3 <このスキルのディレクトリ>/scripts/knowledge-health.py coupling --since HEAD
 ```
 
-- 出てきた記述を読み、偽になったものを書き直し、今も正しい主張は `stamp` し直す。偽になった記述が値や一覧の写しなら、新しい値に直さずに消す。
-- 何も出なければ、変えたノードの名前で一度検索し、それでも無ければ終える。変更の内容は knowledge に書き写さない。
+`scan` の結果は次のように扱う。
+
+- 出てきた記述を読み、偽になったものを書き直し、今も正しい主張は `stamp` し直す。`SUSPECT anchor_changed` の主張は、前に照合した後でアンカーがどう変わったかを `diff` で見て判断する。偽になった記述が値や一覧の写しなら、新しい値に直さずに消す。
+- `cites_changed` は、変えたファイルを引用しているのに、そのファイルにアンカーを張った主張が無い節である。節を読み、偽になっていれば書き直す。
+- それ以外の印（`claim_edited`、`INVALID`、`UNVERIFIED`、`orphan`、`undefined`、`dead_ref`、`unmarked`、`stray`、`label_clash`）が出たら、[references/evaluation.md](references/evaluation.md) の印ごとの扱いに従う。
+- 脚注の無い記述は、偽になっても `scan` に出ないことがある。結果にかかわらず、変えたノードの名前でも knowledge を検索する。どちらにも出なければ、直す記述は無い。変更の内容は knowledge に書き写さない。
 - `external` か `derived` の付いた主張が出たら、[references/external.md](references/external.md) か [references/derived.md](references/derived.md) に従う。
-- スクリプトが Traceback や git のエラーで止まったら、出力をそのまま利用者に伝える。使い方は `-h` で読み、ソースは読まない。
+
+`coupling` の結果は、履歴を掘る前に、今回の変更との関係だけを見る。
+
+- `unchanged=` は、いつもは一緒に変わるのに今回は変えていないファイルで、編集し忘れの候補である。そのファイルを読み、今回の変更に合わせて直す必要があるかを確かめる。必要なら、依頼の範囲なら直し、超えるなら提案する。
+- 今回の変更の内容と今のコードから、片方だけを変えると何が壊れるかを言える組は、直す必要の有無によらず暗黙のエッジの候補にする。その組だけ、`commits` に出たコミットの差分で関係を裏付けて先の問いに当て、明示するものは knowledge と各ノードのコメントに書いて報告する。
+- 相手の修正を提案にとどめ、関係が今は破れているなら、守るべき関係のまま書いて `stamp` せず、食い違いを報告する。
+- 利用者が変えるファイルを限っているなら、knowledge とコメントも書かず、文案を提案する。
+- それ以外の組は、調べずに終える。
+
+スクリプトが Traceback や git のエラーで止まったら、出力をそのまま利用者に伝える。使い方は `-h` で読み、ソースは読まない。
 
 ### 外部知識が変わったとき
 
@@ -93,7 +128,7 @@ python3 <このスキルのディレクトリ>/scripts/knowledge-health.py scan 
 
 ## 点検と採点は evaluation を読んで行う
 
-点検、採点、PR で古くなるものの確認、網羅度や使用実績の測定、暗黙のエッジの探索を頼まれたら、始める前に [references/evaluation.md](references/evaluation.md) を読む。
+点検、採点、PR で古くなるものの確認、再生成による暗黙知の推定、網羅度や使用実績の測定を頼まれたら、始める前に [references/evaluation.md](references/evaluation.md) を読む。
 
 ## 報告して終える
 
@@ -104,10 +139,13 @@ python3 <このスキルのディレクトリ>/scripts/knowledge-health.py scan 
 
 ### Knowledge の書き方と体裁
 
-- [references/writing.md](references/writing.md)：concept の切り方、主張とアンカーの書式、`stamp` の使い方。knowledge を書く前に読む
-- [references/external.md](references/external.md)：外部知識の書き方と、変わったときのコードの見直し。外部知識を書くときも読む
-- [references/derived.md](references/derived.md)：Derived knowledge（コードから導いた結果のキャッシュ）を残す判断と、入力の追跡
+- [references/writing.md](references/writing.md)：concept の切り方、主張とアンカーの書式、`stamp` と `diff` の使い方。knowledge を書く前に読む
+- [references/okf-spec.md](references/okf-spec.md)：OKF の書式。concept、index.md、log.md を新しく作る前に読む
+- [references/external.md](references/external.md)：外部知識の書き方と、コードの見直し。外部知識を書くとき、外部知識が変わったとき、`external` の主張に印が付いたときに読む
+- [references/derived.md](references/derived.md)：Derived knowledge（コードから導いた結果のキャッシュ）を残す判断と、入力の追跡。導ける結果を残すか迷ったときと、`derived` の主張に印が付いたときに読む
 
 ### Knowledge の評価
 
-- [references/evaluation.md](references/evaluation.md)：点検と採点の手順。網羅度の測定と再生成の手順は、ここから辿る
+- [references/evaluation.md](references/evaluation.md)：点検、採点、PR の確認の手順と、`scan` の印ごとの扱い。評価を頼まれたら最初に読む。採点での照合の順（`signals` の `churn`）と、報告する肥大化（同 `bloat`）もここで使う
+- [references/coverage.md](references/coverage.md)：網羅度と使用実績の測り方。測定を頼まれたときに evaluation.md の次に読む。`sessions.py` と、`signals` の `truck_factor` をここで使い、網羅度では `coupling` も使う
+- [references/regeneration.md](references/regeneration.md)：再生成による暗黙知の推定。費用の了承を得てから読む。`strip` をここで使う

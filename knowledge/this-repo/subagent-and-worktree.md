@@ -3,7 +3,7 @@ type: Design Principle
 title: Subagent 委譲と worktree の制約
 description: 担当範囲で完結しレビューで正せる作業を Subagent へ委譲してオーケストレーターのコンテキストを空け、一貫性と判断はオーケストレーターが保持する設計と、worktree をプロジェクト直下に置く許可上の制約。
 tags: [subagent, worktree, context-window, cost, orchestration]
-timestamp: 2026-10-03T00:00:00Z
+timestamp: 2026-12-27T00:00:00Z
 ---
 
 `concurrent-dev` と `gh-release` に共通する、Subagent の使い方と、その前提になるファイルアクセス許可の制約。
@@ -24,7 +24,7 @@ Subagent に委譲すべきなのは、**担当範囲だけを見れば進めら
 これは見落としやすい**許可上の制約**。`concurrent-dev` は worktree を必ずプロジェクトルート直下の `.wt/` に作る。
 
 - 理由: Claude Code のファイルアクセス・コマンド実行の許可は**プロジェクトディレクトリに対して**与えられている。その配下に worktree を置くことで Subagent が許可を引き継げる。
-- やってはいけない: `/tmp` や Agent ツールの `isolation: "worktree"` が作るプロジェクト外の場所に作ること（許可が及ばず Subagent が作業できない）。
+- やってはいけない: `/tmp` のようなプロジェクトの外に作ること（許可が及ばず Subagent が作業できない）。
 - 補足: `.wt/` は `.gitignore` ではなく `.git/info/exclude` に入れてリポジトリを汚さない。
 
 この「プロジェクト外は許可が及ばない」という性質は Claude Code のランタイム特性に由来する（[ランタイムと配布](/agent-skills/runtime-and-distribution.md)）。

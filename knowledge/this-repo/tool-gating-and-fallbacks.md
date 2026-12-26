@@ -3,14 +3,14 @@ type: Convention
 title: ツール検出とフォールバック
 description: 依存ツールを検出し、未導入なら導入を提案し、「未導入」と「対象外」を区別し、GitHub MCP へフォールバックする本リポジトリ共通の前提処理。
 tags: [tooling, github, mcp, guards]
-timestamp: 2026-11-24T00:00:00Z
+timestamp: 2026-12-27T00:00:00Z
 ---
 
 外部ツール（主に `gh`）に依存するスキルが共通して持つ、前提確認とフォールバックの作法。
 
 # 依存ツールはまず検出する
 
-スキル冒頭のガードで `command -v <tool>` により存在を確認する（`gh` など）。
+作用の前に、依存ツール（`gh` など）があるかを確かめる。SKILL.md には必要なツールの名前を書き、有無を確かめるコマンドは書かない。
 
 # 未導入なら「導入するか」を尋ねる ── 黙って失敗しない
 
@@ -18,7 +18,7 @@ timestamp: 2026-11-24T00:00:00Z
 
 # 「未導入 ≠ 対象外」を混同しない
 
-これは複数の gh スキルが**明示的に警告している**重要な区別。
+依存ツールの不在と適用範囲の外は、その後の動きが違うので、SKILL.md でも別々に書く。
 
 - 「`gh` が無い」＝ 依存ツールが未導入 → 導入を提案する。
 - 「GitHub リポジトリでない」＝ そもそもこのスキルの**適用範囲外**（別ホストのリモート、リモート未設定、ローカル変更のみ等）→ 何もせず対象外と伝えて終了する。
@@ -27,7 +27,8 @@ timestamp: 2026-11-24T00:00:00Z
 
 # GitHub MCP へのフォールバック
 
-`gh` が使えず GitHub MCP が利用できる環境では、MCP の対応ツールで同じことを行う。各 gh スキルは前提の一行（「GitHub MCP があればそれで代替してよい」）でこれを示すだけで、MCP 用の手順は書かない。**方針（合成・確認・push 委譲など）は MCP でも変えない**。Claude Code はネットワーク・コマンド実行が可能な環境であることが前提（[ランタイムと配布](/agent-skills/runtime-and-distribution.md)）。
+`gh` が使えず GitHub MCP が利用できる環境では、MCP の対応ツールで同じことを行う。各 gh スキルは前提の一行（「GitHub MCP があればそれで代替してよい」）でこれを示し、対応するツールの使い方は書かない。`gh-init` だけは、MCP で作っても `origin` が登録されないので、登録のしかたを添えている。[^kh-gh-init-mcp-origin]
+**方針（合成・確認・push 委譲など）は MCP でも変えない**。Claude Code はネットワーク・コマンド実行が可能な環境であることが前提（[ランタイムと配布](/agent-skills/runtime-and-distribution.md)）。
 
 # 壊れやすいペイロードはファイル経由で渡す
 
@@ -46,3 +47,5 @@ timestamp: 2026-11-24T00:00:00Z
 # Citations
 
 [1] `skills/gh-pr-create/SKILL.md`, `skills/create-issue/SKILL.md`, `skills/gh-review/SKILL.md`, `skills/gh-release/SKILL.md`, `skills/gh-init/SKILL.md`, `skills/git-init/SKILL.md` の本文。
+
+[^kh-gh-init-mcp-origin]: `skills/gh-init/SKILL.md#作成に失敗したら名前を変えずに尋ねる` expect "clone_url" verified fe246712ee1f a1e25a8b.6df86f

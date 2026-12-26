@@ -18,7 +18,7 @@ external marks knowledge whose ground lies outside the repository; its anchors a
     `path::symbol`  a definition, up to the next non-empty line indented the same or less
 
 Knowledge is read from the working tree. scan, stamp and diff read anchors from the working tree too, uncommitted and
-untracked files included, unless --rev names a revision; signals and strip read --rev (default HEAD).
+untracked files included, unless --rev names a revision; coupling, signals and strip read --rev (default HEAD).
 
 Usage:
     python3 knowledge-health.py scan [--rev REV] [--since REV] [--json] [PATH ...]
@@ -37,14 +37,25 @@ Usage:
         when the working tree is read); every other byte of FILE stays. Exits 1 if a label could not be stamped.
     python3 knowledge-health.py diff [--rev REV] FILE LABEL
         show each anchor of LABEL, its range, and its changes since the recorded sha
+    python3 knowledge-health.py coupling [--rev REV | --since REV] [--json] [PATH ...]
+        read the last 2000 non-merge commits up to REV and list the implicit couplings: pairs of files changed together,
+        where neither file names the other and no claim anchors both. A pair is listed when 3+ commits changed both with
+        confidence 0.5+, when 2+ commits did and made 2+ of the same edits in both, or when even one did and made 4+.
+        A same edit replaces the same words by the same words on a line of each file (30 -> 60 here and there); one that
+        reached more than 3 files in its commit is a sweep and does not count. A SKILL.md names another skill by that
+        skill's name.
+        A commit weighs 1 when it touches one or two files and 1/log2(n) when it touches n; commits touching more than 30
+        are skipped. score adds the weights of the joint commits, twice for those with a same edit; support counts them;
+        same_edits counts the same edits; confidence is the joint commits' share of the weights of all commits of the
+        less changed file; commits names up to 3 joint commits, those with a same edit first.
+        Highest score first. In a shallow clone it says so first: pairs are missed.
+        --since REV reads the history up to REV and keeps the pairs with a file changed since REV, uncommitted changes
+        included; unchanged=FILE marks the partner left as it was, and these pairs come first.
     python3 knowledge-health.py signals [--rev REV] [--json] [PATH ...]
-        read the last 2000 non-merge commits up to REV and report: implicit coupling (pairs of files changed
-        together in 3+ commits with confidence 0.5+, where neither file names the other and no claim anchors
-        both; commits touching more than 30 files are skipped), the truck factor and the directories
-        one author owns that the knowledge does not name, lines added and deleted per knowledge file, and the
-        knowledge sections ranked by the commits since their file last changed that touched a path they cite
-        (1 each) or a file coupled with one (its confidence). In a shallow clone it says so first: the counts then
-        cover the fetched commits only.
+        read the same commits and report: the truck factor and the directories one author owns that the knowledge does
+        not name, lines added and deleted per knowledge file, and the knowledge sections ranked by the commits since
+        their file last changed that touched a path they cite (1 each) or a file coupled with one (its confidence).
+        In a shallow clone it says so first: the counts then cover the fetched commits only.
     python3 knowledge-health.py strip [--rev REV] DEST [PATH ...]
         write the tree at REV without the knowledge files into DEST (absent or empty) as the only commit of a
         new repository, so that nothing reachable from DEST holds the knowledge.
@@ -62,7 +73,9 @@ import atexit
 import contextlib
 import hashlib
 import io
+import itertools
 import json
+import math
 import os
 import posixpath
 import re
@@ -815,10 +828,15 @@ def diff(root: str, file: str, label: str, rev: str = "HEAD") -> str:
 
 # --- history signals and the stripped copy ------------------------------------------
 
+SHALLOW = "shallow: older commits are missing; run `git fetch --unshallow`"
 HISTORY = 2000  # ponytail: the last 2000 non-merge commits; add a --since if old history misleads
 MAX_FILES = 30  # a commit touching more files is a bulk change (rename, reformat) and says nothing about coupling
 MIN_SUPPORT = 3
 MIN_CONFIDENCE = 0.5
+MIN_SAME = 2  # same edits that list a pair changed together in MIN_SAME_SUPPORT commits, whatever its confidence
+MIN_SAME_SUPPORT = 2
+MIN_SAME_ONCE = 4  # same edits that list a pair after a single commit. ponytail: set on one repository; raise it if renames show up
+MAX_SPREAD = 3  # an edit made in more files of one commit is a sweep such as a rename, and ties no two of them
 AUTHOR_SHARE = 0.25  # an author of a file made at least this share of its commits
 OWNER_SHARE = 0.75  # one author owns a directory with at least this share of its file changes
 MAX_DIR = 20  # a cited directory holding more files changes with nearly every commit and ranks nothing
@@ -858,6 +876,18 @@ def names(text: str, path: str, unique: set[str]) -> bool:
                for f in name_forms(path, unique))
 
 
+def skill_name(path: str) -> str | None:
+    """The name of the skill whose SKILL.md path is: its directory, which the Agent Skills spec requires to equal `name`."""
+    parts = path.split("/")
+    return parts[-2] if len(parts) > 1 and parts[-1] == "SKILL.md" else None
+
+
+def calls_skill(text: str, path: str, other: str) -> bool:
+    """Whether text, the SKILL.md at path, names the skill at other. A copy of the skill has the same name, so it is not named."""
+    a, b = skill_name(path), skill_name(other)
+    return a is not None and b is not None and a != b and bool(re.search(rf"(?<![\w-]){re.escape(b)}(?![\w-])", text))
+
+
 def unique_names(tracked: list[str]) -> set[str]:
     """File names, last two parts, and either without the extension (4+ characters), that only one tracked path has."""
     seen: dict[str, int] = {}
@@ -868,24 +898,157 @@ def unique_names(tracked: list[str]) -> set[str]:
     return {n for n, k in seen.items() if k == 1 and (len(n) >= 4 or "." in n)}
 
 
-def couplings(commits, keep: set[str], max_files: int = MAX_FILES, min_support: int = MIN_SUPPORT,
-              min_confidence: float = MIN_CONFIDENCE) -> list[dict]:
-    """Pairs of paths in keep changed together -> [{"a", "b", "support", "confidence"}], support descending.
-    support counts the commits that touch both (commits touching more than max_files paths of keep are skipped);
-    confidence is support over the changes of the less changed path."""
-    changes: dict[str, int] = {}
-    pairs: dict[tuple[str, str], int] = {}
-    for _, _, files in commits:
-        files = sorted({f for f in files if f in keep})
-        if len(files) > max_files:
+_WORD = re.compile(r"[A-Za-z_][\w./-]*|\d+(?:\.\d+)*|[^\sA-Za-z_\d]+")
+
+
+def substitutions(removed: list[str], added: list[str]) -> set[tuple[str, str]]:
+    """The (old, new) words of a hunk that rewrites its lines one for one, from the lines where one or two words changed.
+    ponytail: hunks that change the number of lines, and one-character words (1 -> 2 is made everywhere by chance), are
+    missed; align the lines with difflib if real ties slip through."""
+    out: set[tuple[str, str]] = set()
+    if len(removed) == len(added):
+        for old, new in zip(map(_WORD.findall, removed), map(_WORD.findall, added)):
+            changed = [(a, b) for a, b in zip(old, new) if a != b]
+            if len(old) == len(new) and len(changed) <= 2:
+                out |= {(a, b) for a, b in changed if re.search(r"\w", a + b) and max(len(a), len(b)) > 1}
+    return out
+
+
+def same_edits(root: str, commits, keep: set[str], touching: set[str] | None = None) -> dict[tuple[str, str], dict[str, int]]:
+    """{(a, b): {sha: substitutions made in both}} for the paths in keep, over the commits that couplings() weighs; one made
+    in more than MAX_SPREAD files of its commit is left out. With touching, only commits that change one of its paths are read."""
+    shas = [sha for sha, _, files in commits if len(set(files)) <= MAX_FILES and len(set(files) & keep) >= 2
+            and (touching is None or touching & set(files))]
+    out: dict[tuple[str, str], dict[str, int]] = {}
+    if not shas:
+        return out
+    where: dict[tuple[str, str], set[str]] = {}
+    sha, path, in_hunk = "", "", False
+    removed: list[str] = []
+    added: list[str] = []
+
+    def end_hunk() -> None:
+        if path in keep:
+            for sub in substitutions(removed, added):
+                where.setdefault(sub, set()).add(path)
+        removed.clear()
+        added.clear()
+
+    def end_commit() -> None:
+        for files in where.values():
+            if len(files) <= MAX_SPREAD:
+                for pair in itertools.combinations(sorted(files), 2):
+                    per = out.setdefault(pair, {})
+                    per[sha] = per.get(sha, 0) + 1
+        where.clear()
+
+    cmd = ["git", "-c", "core.quotepath=off", "log", "--stdin", "--no-walk=unsorted", "-p", "-U0", "--format=%x00%H", "--no-color",
+           "--no-ext-diff", "--no-textconv", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/"]
+    with subprocess.Popen(cmd, cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
+                          errors="replace") as p:
+        p.stdin.write("\n".join(shas) + "\n")
+        p.stdin.close()
+        for line in p.stdout:  # one line at a time: the patches of 2000 commits can be large
+            line = line.rstrip("\n")
+            if line.startswith("\0"):
+                end_hunk()
+                end_commit()
+                sha, path = line[1:], ""
+            elif line.startswith("diff --git "):
+                end_hunk()
+                path, in_hunk = "", False
+            elif line.startswith("@@"):
+                end_hunk()
+                in_hunk = True
+            elif not in_hunk:
+                if line.startswith("+++ b/"):
+                    path = line[6:].rstrip("\t")
+            elif line.startswith("-"):
+                removed.append(line[1:])
+            elif line.startswith("+"):
+                added.append(line[1:])
+        end_hunk()
+        end_commit()
+    if p.returncode:
+        raise RuntimeError(f"git log -p failed with exit code {p.returncode}")
+    return out
+
+
+def couplings(commits, keep: set[str], same: dict[tuple[str, str], dict[str, int]] | None = None) -> list[dict]:
+    """Pairs of paths in keep changed together -> [{"a", "b", "score", "support", "same_edits", "confidence",
+    "commits"}], score descending; commits holds the shas of the joint commits, those in same first, then newest first.
+    A commit touching n files weighs 1/log2(n), and 1 for n below 2: the more files change at once, the less it says about any
+    two of them. Commits with n above MAX_FILES are skipped. n counts the files outside keep too, such as those deleted since. support counts the commits that touch both, and
+    confidence is the sum of their weights over that of the commits of the less changed path. score is the same sum with the
+    commits in same (same_edits()) added twice. A pair needs MIN_SUPPORT and MIN_CONFIDENCE,
+    MIN_SAME_SUPPORT and MIN_SAME, or MIN_SAME_ONCE."""
+    changes: dict[str, float] = {}
+    pairs: dict[tuple[str, str], dict[str, float]] = {}
+    for sha, _, files in commits:
+        n = len(set(files))
+        if n > MAX_FILES:
             continue
-        for i, a in enumerate(files):
-            changes[a] = changes.get(a, 0) + 1
-            for b in files[i + 1:]:
-                pairs[(a, b)] = pairs.get((a, b), 0) + 1
-    out = [{"a": a, "b": b, "support": n, "confidence": round(n / min(changes[a], changes[b]), 2)}
-           for (a, b), n in pairs.items() if n >= min_support and n / min(changes[a], changes[b]) >= min_confidence]
-    return sorted(out, key=lambda c: (-c["support"], c["a"], c["b"]))
+        files = sorted(set(files) & keep)
+        weight = 1 / math.log2(max(2, n))
+        for f in files:
+            changes[f] = changes.get(f, 0.0) + weight
+        for pair in itertools.combinations(files, 2):
+            pairs.setdefault(pair, {})[sha] = weight
+    out = []
+    for (a, b), weights in pairs.items():
+        joint = sum(weights.values())
+        edits = (same or {}).get((a, b), {})
+        same_count = sum(edits.values())
+        confidence = joint / min(changes[a], changes[b])
+        if len(weights) >= MIN_SUPPORT and confidence >= MIN_CONFIDENCE or \
+                len(weights) >= MIN_SAME_SUPPORT and same_count >= MIN_SAME or same_count >= MIN_SAME_ONCE:
+            out.append({"a": a, "b": b, "score": round(joint + sum(weights[sha] for sha in edits), 2), "support": len(weights),
+                        "same_edits": same_count, "confidence": round(confidence, 2),
+                        "commits": sorted(weights, key=lambda sha: sha not in edits)})
+    return sorted(out, key=lambda c: (-c["score"], c["a"], c["b"]))
+
+
+def is_shallow(root: str) -> bool:
+    return git(root, "rev-parse", "--is-shallow-repository").strip() == "true"
+
+
+def coupling(root: str, paths: list[str] | None = None, rev: str = "HEAD", since: str | None = None) -> dict:
+    """{"rev", "since", "shallow", "pairs"}: couplings() over history(root, since or rev) of the files that are not knowledge
+    targets, without the pairs where one file names the other or a definition is anchored to both.
+    With since, only pairs with a file that differs between since and the working tree, each with "unchanged" (the partner
+    that does not, or None); those with one come first. The history stops at since, so a change is no evidence for itself."""
+    rev = since or rev
+    targets = target_files(root, paths)
+    defs = definitions({f: _slurp(root, f) for f in targets})
+    tracked = git(root, "ls-tree", "-r", "--name-only", rev).splitlines()
+    unique = unique_names(tracked)
+    code = set(tracked) - set(targets)
+    commits = history(root, rev)
+    changed = set(git(root, "diff", "--no-renames", "--name-only", since).splitlines()) if since else None
+    pairs = couplings(commits, code, same_edits(root, commits, code, changed))
+    if changed is not None:
+        pairs = [{**c, "unchanged": next((p for p in (c["a"], c["b"]) if p not in changed), None)}
+                 for c in pairs if c["a"] in changed or c["b"] in changed]
+        pairs.sort(key=lambda c: c["unchanged"] is None)
+
+    def text_of(p: str) -> str:
+        return _sh(root, "cat-file", "blob", f"{rev}:{p}").stdout
+
+    def cites(a: str, b: str) -> bool:
+        text = text_of(a)
+        return names(text, b, unique) or calls_skill(text, a, b)
+
+    pairs = [c for c in pairs if not any(anchored(d, c["a"]) and anchored(d, c["b"]) for d in defs)
+             and not cites(c["a"], c["b"]) and not cites(c["b"], c["a"])]
+    return {"rev": rev, "since": since, "shallow": is_shallow(root), "pairs": pairs}
+
+
+def format_coupling(report: dict) -> str:
+    """Text for coupling: a shallow clone, then one line per pair, or that there is none."""
+    out = [SHALLOW] if report["shallow"] else []
+    out += [f"implicit_coupling {c['a']} {c['b']} score={c['score']} support={c['support']} same_edits={c['same_edits']} "
+            f"confidence={c['confidence']} commits={','.join(sha[:10] for sha in c['commits'][:3])}" + (f" unchanged={c['unchanged']}" if c.get("unchanged") else "") for c in report["pairs"]]
+    return "\n".join(out if report["pairs"] else out + ["no implicit coupling"])
 
 
 def ownership(commits, keep: set[str], max_files: int = MAX_FILES) -> dict:
@@ -897,10 +1060,9 @@ def ownership(commits, keep: set[str], max_files: int = MAX_FILES) -> dict:
     ponytail: commit shares, not Avelino's degree of authorship; switch if first authorship matters."""
     per_file: dict[str, dict[str, int]] = {}
     for _, author, files in commits:
-        files = {f for f in files if f in keep}
-        if len(files) > max_files:
+        if len(set(files)) > max_files:
             continue
-        for f in files:
+        for f in set(files) & keep:
             per_file.setdefault(f, {})
             per_file[f][author] = per_file[f].get(author, 0) + 1
     left = {f: {a for a, n in c.items() if n / sum(c.values()) >= AUTHOR_SHARE} for f, c in per_file.items()}
@@ -942,7 +1104,8 @@ def sections(text: str) -> list[dict]:
 
 def cited_paths(file: str, refs: list[dict], tracked: list[str]) -> list[str]:
     """Paths in tracked, or directories holding 1 to MAX_DIR of them, that refs of file point to: a link's target; an inline
-    code token equal to such a path or directory, or ending one to three tracked paths (more is too ambiguous to count)."""
+    code token equal to such a path or directory, ending one to three tracked paths, or naming that many skills by the
+    directory of their SKILL.md (more is too ambiguous to count)."""
     def held(t: str) -> int:
         return sum(p.startswith(t + "/") for p in tracked)
 
@@ -954,18 +1117,16 @@ def cited_paths(file: str, refs: list[dict], tracked: list[str]) -> list[str]:
         elif r["kind"] == "link" or held(t):
             hits = []
         else:
-            hits = [p for p in tracked if p.endswith("/" + t)]
+            hits = [p for p in tracked if p.endswith("/" + t) or skill_name(p) == t]
             hits = hits if len(hits) <= 3 else []
         found += [h for h in hits if h not in found]
     return found
 
 
 def signals(root: str, paths: list[str] | None = None, rev: str = "HEAD") -> dict:
-    """{"rev", "shallow", "coupling", "ownership", "bloat", "churn"} from history(root, rev) over the files tracked at rev.
-    coupling: couplings() of the files that are not knowledge targets, each with "names" (one file names the other) and
-    "knowledge" (["file:label"] of the definitions anchored to both); implicit pairs have neither.
-    shallow: whether the clone lacks older commits, which hides coupling.
-    ownership: ownership() of the same files, single-owner modules other than the top level kept when no target names them.
+    """{"rev", "shallow", "ownership", "bloat", "churn"} from history(root, rev) over the files tracked at rev.
+    shallow: whether the clone lacks older commits.
+    ownership: ownership() of the files that are not knowledge targets, single-owner modules other than the top level kept when no target names them.
     bloat: per target, {"file", "added", "deleted"} over its whole history up to rev.
     churn: per target section citing tracked files that are not targets, {"file", "line", "heading", "paths", "score"}
     (cited_paths) where score adds, over
@@ -978,18 +1139,6 @@ def signals(root: str, paths: list[str] | None = None, rev: str = "HEAD") -> dic
     unique = unique_names(tracked)
     code = set(tracked) - set(targets)
     commits = history(root, rev)
-    pairs = couplings(commits, code)
-    defs = definitions(texts)
-    content: dict[str, str] = {}
-
-    def text_of(p: str) -> str:
-        if p not in content:
-            content[p] = _sh(root, "cat-file", "blob", f"{rev}:{p}").stdout
-        return content[p]
-
-    for c in pairs:
-        c["names"] = names(text_of(c["a"]), c["b"], unique) or names(text_of(c["b"]), c["a"], unique)
-        c["knowledge"] = [f"{d['file']}:{d['label']}" for d in defs if anchored(d, c["a"]) and anchored(d, c["b"])]
     owners = ownership(commits, code)
     owners["single_owner"] = [m for m in owners["single_owner"]
                               if m["module"] != "." and not names(knowledge, m["module"], unique)]
@@ -1002,7 +1151,7 @@ def signals(root: str, paths: list[str] | None = None, rev: str = "HEAD") -> dic
             deleted += int(d) if d.isdigit() else 0
         bloat.append({"file": f, "added": added, "deleted": deleted})
     neighbors: dict[str, list[tuple[str, float]]] = {}
-    for c in pairs:
+    for c in couplings(commits, code):
         neighbors.setdefault(c["a"], []).append((c["b"], c["confidence"]))
         neighbors.setdefault(c["b"], []).append((c["a"], c["confidence"]))
     def touches(files: list[str], p: str) -> bool:
@@ -1029,15 +1178,12 @@ def signals(root: str, paths: list[str] | None = None, rev: str = "HEAD") -> dic
                 churn.append({"file": f, "line": sec["line"], "heading": sec["heading"], "paths": cited,
                               "score": round(score, 2)})
     churn.sort(key=lambda c: (-c["score"], c["file"], c["line"]))
-    shallow = git(root, "rev-parse", "--is-shallow-repository").strip() == "true"
-    return {"rev": rev, "shallow": shallow, "coupling": pairs, "ownership": owners, "bloat": bloat, "churn": churn}
+    return {"rev": rev, "shallow": is_shallow(root), "ownership": owners, "bloat": bloat, "churn": churn}
 
 
 def format_signals(report: dict) -> str:
-    """Text for signals: a shallow clone, implicit coupling, the truck factor and single-owner modules, bloat per file, then churn."""
-    out = ["shallow: older commits are missing; run `git fetch --unshallow`"] if report["shallow"] else []
-    out += [f"implicit_coupling {c['a']} {c['b']} support={c['support']} confidence={c['confidence']}"
-            for c in report["coupling"] if not c["names"] and not c["knowledge"]]
+    """Text for signals: a shallow clone, the truck factor and single-owner modules, bloat per file, then churn."""
+    out = [SHALLOW] if report["shallow"] else []
     o = report["ownership"]
     out.append(f"truck_factor={o['truck_factor']} authors={o['authors']}")
     out += [f"single_owner {m['module']} {m['author']} share={m['share']} changes={m['changes']}" for m in o["single_owner"]]
@@ -1274,6 +1420,8 @@ def _check_units() -> None:
     assert cited_paths("docs/d.md", refs, tracked) == ["lib/u.py", "skills/a/SKILL.md", "skills/b/SKILL.md", "lib"], \
         f"cited_paths drops a name ending 4+ paths and a directory of more than MAX_DIR files: " \
         f"{cited_paths('docs/d.md', refs, tracked)}"
+    got = cited_paths("docs/d.md", [{"line": 1, "token": "b", "kind": "code"}], tracked)
+    assert got == ["skills/b/SKILL.md"], f"cited_paths reads a skill's name as its SKILL.md: {got}"
     secs = sections("---\nt: 1\n---\nintro\n# A\n```\n# not\n```\nx\n## B\ny\n")
     assert [(s["line"], s["heading"], s["lines"]) for s in secs] == [(4, "", [4]), (5, "A", [5, 9]), (10, "B", [10, 11])], \
         f"sections: {secs}"
@@ -1509,9 +1657,11 @@ def _check_signals(root: str) -> None:
     commit_as("B", {**bulk, "alpha.py": "X = 9\n", "beta.py": "Y = 9\n", "gamma.py": "import alpha\nZ = 9\n"}, "bulk")
 
     r = signals(root)
-    pairs = [(c["a"], c["b"], c["support"], c["confidence"], c["names"], c["knowledge"]) for c in r["coupling"]]
-    assert pairs == [("alpha.py", "beta.py", 4, 1.0, False, []), ("alpha.py", "gamma.py", 4, 1.0, True, [])], \
-        f"coupling skips the bulk commit and sees gamma import alpha: {pairs}"
+    pairs = coupling(root)["pairs"]
+    joint = pairs[0].pop("commits")
+    assert len(joint) == 4 and joint[0] == _git(root, "log", "-1", "--format=%H", "--grep=ab3"), f"newest joint commit first: {joint}"
+    assert pairs == [{"a": "alpha.py", "b": "beta.py", "score": 3.43, "support": 4, "same_edits": 0, "confidence": 1.0}], \
+        f"coupling skips the bulk commit, weighs the 5-file one 0.43 and sees gamma import alpha: {pairs}"
     assert r["ownership"] == {"authors": 2, "truck_factor": 2,
                               "single_owner": [{"module": "tools", "author": "B", "share": 1.0, "changes": 3}]}, \
         f"ownership: {r['ownership']}"
@@ -1519,15 +1669,77 @@ def _check_signals(root: str) -> None:
     assert r["churn"] == [{"file": k, "line": 3, "heading": "Gamma", "paths": ["gamma.py"], "score": 7.0}], \
         f"churn: 3 commits touch gamma.py, 1 bulk commit too, 3 touch alpha.py coupled at 1.0: {r['churn']}"
     code, out, _ = _run(root, ["signals"])
-    assert code == 0 and "implicit_coupling alpha.py beta.py support=4 confidence=1.0" in out \
-        and "alpha.py gamma.py" not in out and "truck_factor=2 authors=2" in out \
+    assert code == 0 and "implicit_coupling" not in out and "truck_factor=2 authors=2" in out \
         and "single_owner tools B share=1.0 changes=3" in out and f"bloat {k} +9 -0" in out \
         and f"churn {k}:3 Gamma score=7.0 gamma.py" in out and "shallow" not in out, f"signals text:\n{out}"
+    # a change is measured against the history before it, and the partner it leaves alone is marked
+    pair = "implicit_coupling alpha.py beta.py score=3.43 support=4 same_edits=0 confidence=1.0 commits=" + ",".join(sha[:10] for sha in joint[:3])
+    assert _run(root, ["coupling"])[:2] == (0, pair + "\n"), f"coupling text: {_run(root, ['coupling'])}"
+    assert _run(root, ["coupling", "--since", "HEAD"])[1] == "no implicit coupling\n", "nothing changed"
+    _write(root, "beta.py", "Y = 10\n")
+    assert _run(root, ["coupling", "--since", "HEAD"])[1] == f"{pair} unchanged=alpha.py\n", "one side edited"
+    _write(root, "alpha.py", "X = 10\n")
+    assert _run(root, ["coupling", "--since", "HEAD"])[1] == pair + "\n", "both sides edited"
+    _git(root, "checkout", "-q", "--", "alpha.py", "beta.py")
+    # a bulk commit stays one after most of its files are gone
+    before = signals(root)["ownership"]
+    _git(root, "rm", "-q", "-r", "bulk")
+    _git(root, "commit", "-q", "-m", "drop bulk")
+    assert _run(root, ["coupling"])[1] == pair + "\n", "files deleted since count towards the size of a commit"
+    assert signals(root)["ownership"] == before, "and for the ownership"
     # naming both files does not document the tie; a claim anchored to both does
     _write(root, k, k_md + "\n`alpha.py` and `beta.py` exist.\n")
-    assert "implicit_coupling alpha.py beta.py" in _run(root, ["signals"])[1], "files named apart are still implicit"
+    assert pair in _run(root, ["coupling"])[1], "files named apart are still implicit"
     _write(root, k, k_md + "\nX and Y move together.[^kh-xy]\n\n[^kh-xy]: `alpha.py::X` `beta.py::Y` edge\n")
-    assert "implicit_coupling" not in _run(root, ["signals"])[1], "a claim anchored to both documents the tie"
+    assert "implicit_coupling" not in _run(root, ["coupling"])[1], "a claim anchored to both documents the tie"
+
+
+def _check_same_edits(root: str) -> None:
+    """Two commits are enough for a pair that got the same edits, but not for a rename or a sweep."""
+    def edit(message: str, **values: str) -> None:
+        for name, value in values.items():
+            _write(root, f"{name}.txt", f"-- limit of {name}\n-- {value}\nend\n")
+        _commit(root, message, *(f"{name}.txt" for name in values))
+
+    _git(root, "init", "-q")
+    _git(root, "config", "diff.noprefix", "true")
+    for name in ("ttl", "age", "old", "ref", "w1", "w2", "w3", "w4", "d1", "d2"):
+        edit(name, **{name: "30"})
+    for new in ("60", "90"):
+        edit("same", ttl=new, age=new)
+        edit("sweep", w1=new, w2=new, w3=new, w4=new)
+    edit("rename", old="renamed", ref="renamed")
+    edit("apart", old="first", ref="second")
+    edit("digits", d1="1", d2="1")
+    for new in ("2", "3"):
+        edit("digits", d1=new, d2=new)
+    for _ in range(3):
+        edit("alone", ttl=f"{_}00")
+    pairs = coupling(root)["pairs"]
+    assert [(c["a"], c["b"], c["score"], c["support"], c["same_edits"], c["confidence"]) for c in pairs] == [
+        ("age.txt", "ttl.txt", 4.0, 2, 2, 0.67), ("d1.txt", "d2.txt", 4.0, 3, 1, 0.75)], f"same edits: {pairs}"
+    # one commit is enough when it made many of the same edits in both, as in a copy
+    for i, words in enumerate(("a1 b1 c1 d1", "a2 b2 c2 d2")):
+        for name in ("copy1", "copy2"):
+            _write(root, f"{name}.txt", "\n\n".join(f"{w} of {name}" for w in words.split()) + "\n")
+        _commit(root, f"copy{i}", "copy1.txt", *(["copy2.txt"] if i else []))
+        if not i:
+            _commit(root, "copied", "copy2.txt")
+    assert [(c["a"], c["support"], c["same_edits"]) for c in coupling(root)["pairs"] if c["b"] == "copy2.txt"] == [
+        ("copy1.txt", 1, 4)], f"one commit with {MIN_SAME_ONCE} same edits: {coupling(root)['pairs']}"
+    # a skill that calls another by its name names it, but not its own copy or a README that lists it
+    one, two, copy, readme = "skills/one-skill/SKILL.md", "skills/two-skill/SKILL.md", "plugins/p/skills/one-skill/SKILL.md", "README.md"
+    for i in range(3):
+        _write(root, one, f"name: one-skill\nThen run two-skill.\n{i}\n")
+        _write(root, two, f"name: two-skill\n{i}\n")
+        _write(root, copy, f"name: one-skill\n{i}\n")
+        _write(root, readme, f"one-skill and two-skill\n{i}\n")
+        _commit(root, "skills", one, two, copy, readme)
+    pairs = [{c["a"], c["b"]} for c in coupling(root)["pairs"]]
+    assert {one, two} not in pairs and {one, copy} in pairs and {readme, one} in pairs, f"skill names: {pairs}"
+    _write(root, "ttl.txt", "x\n")
+    assert _run(root, ["coupling", "--since", "HEAD"])[1].startswith("implicit_coupling age.txt ttl.txt score=4.0 support=2 "
+                                                                    "same_edits=2 "), "--since reads the same edits"
 
 
 def _check_worktree(root: str) -> None:
@@ -1602,10 +1814,15 @@ def _check_worktree(root: str) -> None:
 
 def _self_check() -> None:
     _check_units()
+    small, large = [(f"s{i}", "", ["a", "b"]) for i in range(3)], [(f"l{i}", "", list("cdefghij")) for i in range(3)]
+    assert [(c["a"], c["b"], c["score"]) for c in couplings(small + large, set("abcdefghij"))][:2] == [
+        ("a", "b", 3.0), ("c", "d", 1.0)], "two files changed alone outrank a pair from 8-file commits"
     with tempfile.TemporaryDirectory() as tmp:
         _check_scenario(os.path.realpath(tmp))
     with tempfile.TemporaryDirectory() as tmp:
         _check_signals(os.path.realpath(tmp))
+    with tempfile.TemporaryDirectory() as tmp:
+        _check_same_edits(os.path.realpath(tmp))
     with tempfile.TemporaryDirectory() as tmp:
         _check_worktree(os.path.realpath(tmp))
     print("self-check passed")
@@ -1635,6 +1852,12 @@ def main(argv: list[str]) -> int:
     p.add_argument("--rev", default=WORKTREE)
     p.add_argument("file", metavar="FILE")
     p.add_argument("label", metavar="LABEL")
+    p = sub.add_parser("coupling")
+    end = p.add_mutually_exclusive_group()
+    end.add_argument("--rev", default="HEAD")
+    end.add_argument("--since")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("paths", nargs="*", metavar="PATH")
     p = sub.add_parser("signals")
     p.add_argument("--rev", default="HEAD")
     p.add_argument("--json", action="store_true")
@@ -1650,7 +1873,7 @@ def main(argv: list[str]) -> int:
     def rel(path: str) -> str:
         return os.path.relpath(os.path.abspath(path), root)
 
-    many = args.cmd in ("scan", "signals", "strip")
+    many = args.cmd in ("scan", "coupling", "signals", "strip")
     missing = [p for p in (args.paths if many else [args.file]) if not (os.path.isfile(p) or many and os.path.isdir(p))]
     if missing:
         print(f"no such file: {', '.join(missing)}", file=sys.stderr)
@@ -1663,6 +1886,10 @@ def main(argv: list[str]) -> int:
         print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else format_report(report))
         return 1 if any(c["state"] == "INVALID" for c in report["claims"]) or any(
             report["summary"][k] for k in ("dead_refs", "unmarked", "stray")) else 0
+    if args.cmd == "coupling":
+        report = coupling(root, [rel(p) for p in args.paths] or None, args.rev, args.since)
+        print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else format_coupling(report))
+        return 0
     if args.cmd == "signals":
         report = signals(root, [rel(p) for p in args.paths] or None, args.rev)
         print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else format_signals(report))
