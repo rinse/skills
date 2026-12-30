@@ -17,6 +17,7 @@ timestamp: 2026-12-27T00:00:00Z
 
 - `name` はディレクトリ名と一致させ、kebab-case（小文字・数字・ハイフン）にする。
 - 機能を表す動詞句・名詞句（`gh-pr-create`, `git-init`, `git-bisect`, `concurrent-dev`）。`gh-*` は GitHub 連携スキルの接頭辞として機能している。
+- `damnatio-memoriae` は機能を表さない名前だが、利用者（rinse）が 2026-12-27 にこの呼び名を選んだ。変えるかどうかは利用者に尋ねる。何をするスキルかは `description` が伝える。
 
 # frontmatter
 
