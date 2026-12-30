@@ -78,12 +78,12 @@ worktree の作り方や片付け方のような、作業場所の手段は本�
 [1] `skills/loose-spec-dev/SKILL.md` と `skills/loose-spec-dev/references/` の本文。
 [2] 利用者の発言: 2026-12-30 のスキル作成の依頼、PR #24（https://github.com/rinse/skills/pull/24）のレビューの会話、同じ日の大きなプロジェクトへの対応の依頼。確かめ直すときは利用者に尋ねる。
 
-[^kh-loose-spec-no-edit]: `skills/loose-spec-dev/SKILL.md#ゆるい仕様開発は項目を書き換えない` expect "策定と撤回の二つだけ" external verified 79f6f2d50204 4fc7abbe.c62b5c
-[^kh-loose-spec-discard]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "使えそうな部分があっても使わせない" external verified 79f6f2d50204 e2b0c052.c893d3
-[^kh-loose-spec-scope]: `skills/loose-spec-dev/SKILL.md#ゆるい仕様開発は項目を書き換えない` expect "中の単位の分も含めて捨てる" external verified 79f6f2d50204 4fc7abbe.c295e8
-[^kh-loose-spec-dependents]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "その単位の場所に持たせる" external verified 79f6f2d50204 e2b0c052.08f820
-[^kh-loose-spec-innermost]: `skills/loose-spec-dev/SKILL.md#項目は最も内側の単位に置く` expect "一度の作業で作り直せる大きさ" external verified 79f6f2d50204 6949cfcb.716990
-[^kh-loose-spec-acceptance]: `skills/loose-spec-dev/SKILL.md#受け入れは取り込みの条件で決める` expect "取り込みに求める条件" external verified 79f6f2d50204 129fec33.1add09
+[^kh-loose-spec-no-edit]: `skills/loose-spec-dev/SKILL.md#ゆるい仕様開発は項目を書き換えない` expect "策定と撤回の二つだけ" external verified 33271a25307e 809cd0da.c62b5c
+[^kh-loose-spec-discard]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "使えそうな部分があっても使わせない" external verified 33271a25307e 358d858e.c893d3
+[^kh-loose-spec-scope]: `skills/loose-spec-dev/SKILL.md#ゆるい仕様開発は項目を書き換えない` expect "中の単位の分も含めて捨てる" external verified 33271a25307e 809cd0da.c295e8
+[^kh-loose-spec-dependents]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "その単位の場所に持たせる" external verified 33271a25307e 358d858e.08f820
+[^kh-loose-spec-innermost]: `skills/loose-spec-dev/SKILL.md#項目は最も内側の単位に置く` expect "一度の作業で作り直せる大きさ" external verified 33271a25307e 93f51f1d.716990
+[^kh-loose-spec-acceptance]: `skills/loose-spec-dev/SKILL.md#受け入れは取り込みの条件で決める` expect "取り込みに求める条件" external verified 33271a25307e 62874b92.1add09
 [^kh-loose-spec-user]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` expect "効いている項目を覚えていなくてよい" external verified 79f6f2d50204 fcd4cded.9be690
 [^kh-loose-spec-operations]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` external verified 79f6f2d50204 fcd4cded.203d30
-[^kh-loose-spec-no-worktree]: `skills/loose-spec-dev/SKILL.md#受け入れ前の成果物は作業場所で作らせる` reject "worktree" external verified 79f6f2d50204 28ce0aa2.99c415
+[^kh-loose-spec-no-worktree]: `skills/loose-spec-dev/SKILL.md#受け入れ前の成果物は作業場所で作らせる` reject "worktree" external verified 33271a25307e c0ff15ef.99c415
