@@ -65,4 +65,4 @@ skill-creator の試行は、スキルを書いたエージェント自身が「
 [4] 利用者の発言: PR #24（https://github.com/rinse/skills/pull/24）のレビューの会話と、2026-12-31 の依頼。確かめ直すときは利用者に尋ねる。
 [5] 2026-12-31 の比較。`loose-spec-dev` の初版は bc6962d にある。頼み方は `skills/skill-creator/references/review.md`。
 
-[^kh-review-frame-not-found-by-trial]: `skills/skill-creator/SKILL.md#レビューを繰り返して枠組みから直す` expect "解釈そのものの誤りに気づけない" external
+[^kh-review-frame-not-found-by-trial]: `skills/skill-creator/SKILL.md#レビューを繰り返して枠組みから直す` expect "解釈そのものの誤りに気づけない" external verified 82426a045881 6e36885f.13106a
