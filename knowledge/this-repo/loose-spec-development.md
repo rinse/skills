@@ -60,8 +60,8 @@ worktree の作り方や片付け方のような、作業場所の手段は本�
 [1] `skills/loose-spec-dev/SKILL.md` の本文。
 [2] 利用者の発言: 2026-12-30 のスキル作成の依頼と、PR #24（https://github.com/rinse/skills/pull/24）のレビューの会話。確かめ直すときは利用者に尋ねる。
 
-[^kh-loose-spec-no-edit]: `skills/loose-spec-dev/SKILL.md#ゆるい仕様開発は項目を書き換えない` expect "策定と撤回の二つだけ" external verified bc6962d41dcb 326b5384.c62b5c
-[^kh-loose-spec-discard]: `skills/loose-spec-dev/SKILL.md#撤回では単位の成果物を捨てる` expect "使えそうな部分があっても残さない" external verified bc6962d41dcb c06fb8ce.bc0d0f
-[^kh-loose-spec-scope]: `skills/loose-spec-dev/SKILL.md#撤回では単位の成果物を捨てる` expect "成り立つのに要る部分" external verified bc6962d41dcb c06fb8ce.f1ead0
-[^kh-loose-spec-operations]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` external verified bc6962d41dcb 620f0621.203d30
-[^kh-loose-spec-no-worktree]: `skills/loose-spec-dev/SKILL.md#成果物は捨てられる場所で作らせる` reject "worktree" external verified bc6962d41dcb f4722537.99c415
+[^kh-loose-spec-no-edit]: `skills/loose-spec-dev/SKILL.md#ゆるい仕様開発は項目を書き換えない` expect "策定と撤回の二つだけ" external verified 96416d55b386 326b5384.c62b5c
+[^kh-loose-spec-discard]: `skills/loose-spec-dev/SKILL.md#撤回では単位の成果物を捨てる` expect "使えそうな部分があっても残さない" external verified 96416d55b386 c06fb8ce.bc0d0f
+[^kh-loose-spec-scope]: `skills/loose-spec-dev/SKILL.md#撤回では単位の成果物を捨てる` expect "成り立つのに要る部分" external verified 96416d55b386 c06fb8ce.f1ead0
+[^kh-loose-spec-operations]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` external verified 96416d55b386 620f0621.203d30
+[^kh-loose-spec-no-worktree]: `skills/loose-spec-dev/SKILL.md#成果物は捨てられる場所で作らせる` reject "worktree" external verified 96416d55b386 f4722537.99c415
