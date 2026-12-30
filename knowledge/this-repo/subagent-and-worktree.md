@@ -39,4 +39,4 @@ Subagent に委譲すべきなのは、**担当範囲だけを見れば進めら
 
 [1] `skills/concurrent-dev/SKILL.md`, `skills/gh-release/SKILL.md` の本文。
 
-[^kh-loose-spec-discard]: `skills/loose-spec-dev/SKILL.md#動かさない部分が覆ったら成果物を捨てる` expect "使えそうな部分があっても残さない" external
+[^kh-loose-spec-discard]: `skills/loose-spec-dev/SKILL.md#動かさない部分が覆ったら成果物を捨てる` expect "使えそうな部分があっても残さない" external verified 6f63763f2dca 9f3c419c.65e19d
