@@ -9,3 +9,4 @@
 * [外向き操作の安全則](external-action-safety.md) - 取り消しづらい操作は了承を得てから、push はまず試し失敗時に委譲、保守的な既定、git 規律
 * [ツール検出とフォールバック](tool-gating-and-fallbacks.md) - 依存ツールの検出・導入提案・「未導入 ≠ 対象外」・GitHub MCP フォールバック・body-file 技法
 * [Subagent 委譲と worktree の制約](subagent-and-worktree.md) - 高コスト/並列作業を安価なモデルへ委譲し、判断はオーケストレーターが保持
+* [ゆるい仕様開発の決定と出どころ](loose-spec-development.md) - loose-spec-dev が運用する手法について利用者が決めたこと（項目を書き換えない、撤回で成果物を捨てる理由と範囲、運用書としての組み立て、作業場所の作り方を書かない）と出どころ
