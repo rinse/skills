@@ -19,18 +19,24 @@ timestamp: 2027-01-01T00:00:00Z
 
 この理想から、依頼の中身は、仕様項目か、単なる振る舞いへの注文かの二つに分かれる。
 頼まれたが仕様項目にしなかったことを記録する場所は設けない。設けると、仕様項目でも注文でもない三つ目の区分ができる。
-記録にある「場所」と「作業中」は、仕様単位の成果物がどこにあるかを示すだけで、依頼の中身を書くものではない。
+記録にある「場所」と「作業中」は、ゆるい仕様の成果物がどこにあるかを示すだけで、依頼の中身を書くものではない。
 
 利用者は 2027-01-01 に、手法の背景として、既存の仕様駆動開発への批判を挙げた。
 大量の仕様を書いて使い捨てにするやり方に対し、この手法は仕様を保ち続け、プロジェクトの資産として使う。
 定義の文書の冒頭の二つ目の段落と、「手法が目指すこと」の三つ目は、利用者が書いた文面である。
+「手法が目指すこと」の四つ目（開発の規模が大きいほど、仕様とコードベースの大きさの差が開き、仕様でプロジェクトを把握できることの優位が大きくなる）は、利用者が同じ日に述べた主張である。画面の細部の一つ一つまで仕様で決まっている開発は当てはまらない、という条件も利用者が付けた。
 
 # 用語は手法に固有の語だけを定義する
 
-定義の文書で定義する語は、不変条件、単なる振る舞い、仕様項目、仕様単位、ゆるい仕様と、操作の名前（策定、撤回）に絞る。[^kh-loose-spec-terms]
+定義の文書で定義する語は、不変条件、単なる振る舞い、仕様項目、ゆるい仕様と、操作の名前（策定、撤回）に絞る。[^kh-loose-spec-terms]
 利用者が 2027-01-01 に決めた。ユーザー、成果物、記録のような一般の語は定義せず、ふつうの意味で使い、意味に含みのある語だけを定義する。
-「項目」「単位」のように、それだけでは何を指すか分からない語は、「仕様項目」「仕様単位」と修飾を付けた語にする。
-「不変条件」「仕様項目」「仕様単位」の呼び名は、利用者が候補から選んだ。「ゆるい仕様」は利用者がそのまま残すと決めた。
+「項目」のように、それだけでは何を指すか分からない語は、「仕様項目」と修飾を付けた語にする。
+「不変条件」「仕様項目」の呼び名は、利用者が候補から選んだ。
+
+まとめて作り、まとめて捨てる範囲を指す語（「単位」「仕様単位」）は置かず、その範囲もゆるい仕様と呼ぶ。
+利用者は、ゆるい仕様を「一つの仕様単位に効く仕様項目の集まり」と定義すると、仕様単位の言い換えに読めると指摘した。
+このため、捨てる対象と作り直す対象は「ゆるい仕様の成果物」と書く。[^kh-loose-spec-artifact-object]
+「ゆるい仕様を捨てる」と書くと、仕様そのものを捨てると読める。捨てるのは成果物で、仕様項目の記録は残る。
 
 # 成果物を捨てるのは仕様項目を最小限にする動機のためである
 
@@ -43,31 +49,31 @@ timestamp: 2027-01-01T00:00:00Z
 
 # 捨てる範囲は仕様項目が効く範囲と同じにする
 
-仕様項目は、置いた仕様単位と、その中のすべての仕様単位に効く。撤回で捨てるのも、仕様項目を置いた仕様単位の成果物で、中の仕様単位の分を含む。[^kh-loose-spec-scope]
+仕様項目は、置いたゆるい仕様の成果物と、その中のすべてのゆるい仕様の成果物に効く。撤回で捨てるのも、同じ範囲の成果物である。[^kh-loose-spec-scope]
 効く範囲と捨てる範囲がずれると、撤回された仕様項目のもとで作られた成果物が、捨てられずに残る。
-範囲を同じにすると、捨てる負担は、仕様項目の数だけでなく、仕様項目を外側の仕様単位に置くことにもかかる。
+範囲を同じにすると、捨てる負担は、仕様項目の数だけでなく、仕様項目を外側のゆるい仕様に置くことにもかかる。
 
-利用者は PR #24 のレビューで、仕様単位どうしの依存を次の二つに分けて扱うと決めた。
+利用者は PR #24 のレビューで、依存を次の二つに分けて扱うと決めた。
 
 - **仕様項目が前提にしている依存**：ほかの仕様項目が、撤回する仕様項目が成り立たないと成り立たない。両方を撤回する。
-- **実装が使っているだけの依存**：ほかの仕様単位が、撤回する仕様単位の振る舞いに頼っているが、その仕様単位の仕様項目は成り立ちうる。頼っている仕様単位は捨てない。
+- **実装が使っているだけの依存**：ほかのゆるい仕様の成果物が、捨てる成果物の振る舞いに頼っているが、自分の仕様項目は成り立ちうる。頼っている成果物は捨てない。
 
 追加したい仕様項目が効いている仕様項目と矛盾するときは、効いている仕様項目のほうを撤回する。これも利用者の判断である。
 
-実装が使っているだけの依存は、単位間の仕様項目で扱う。
-仕様単位がほかの仕様単位に頼ってよいのは仕様項目に書かれた振る舞いだけで、頼っていた仕様項目が撤回されたら、頼っていた仕様単位を、代わりの仕様項目に頼る形か、要る処理を自分の場所に持つ形に直す。[^kh-loose-spec-dependents]
+実装が使っているだけの依存は、仕様間の仕様項目で扱う。
+成果物がほかのゆるい仕様の成果物に頼ってよいのは仕様項目に書かれた振る舞いだけで、頼っていた仕様項目が撤回されたら、頼っていた成果物を、代わりの仕様項目に頼る形か、要る処理を自分の場所に持つ形に直す。[^kh-loose-spec-dependents]
 この扱いは、次の節の依頼に応えた設計である。
-撤回する仕様単位の成果物から、ほかの仕様単位に要る部分を見分けて残すやり方は、仕様単位の境界がコードに無いと、撤回のたびに実装を読み解くことになり、仕様単位が増えると続かない。
+捨てる成果物から、ほかの成果物に要る部分を見分けて残すやり方は、成果物の境界がコードに無いと、撤回のたびに実装を読み解くことになり、ゆるい仕様が増えると続かない。
 
-頼っていた仕様単位を直すワーカーは、捨てた成果物を読み、要る処理を自分の場所へ写してよい。[^kh-loose-spec-dependents-copy]
-利用者が 2027-01-01 に決めた。その仕様単位の仕様項目は撤回されていないので、書き直す負担を課す理由が無い。
+頼っていた成果物を直すワーカーは、捨てた成果物を読み、要る処理を自分の場所へ写してよい。[^kh-loose-spec-dependents-copy]
+利用者が 2027-01-01 に決めた。その成果物に効く仕様項目は撤回されていないので、書き直す負担を課す理由が無い。
 
 # 大きなプロジェクトと開発者のユーザーを前提に入れる
 
 利用者は 2026-12-30 に、手法を大きなプロジェクトでも使える形に発展させることと、ユーザーに開発者としての背景を求めないと読める前提をなくすことを求め、枠組みを根本から見直すことも認めた。
 本文の次の組み立ては、この依頼に応えた設計である。
 
-- **仕様単位は入れ子になり、リポジトリの中に場所を持つ。** 仕様項目を最も内側の仕様単位に置くことで、撤回で捨てる範囲を、一人のワーカーが作り直せる大きさに収める。[^kh-loose-spec-innermost]
+- **ゆるい仕様は入れ子になり、リポジトリの中に場所を持つ。** 仕様項目を最も内側のゆるい仕様に置くことで、撤回で捨てる範囲を、一人のワーカーが作り直せる大きさに収める。[^kh-loose-spec-innermost]
 - **記録の変更と成果物の受け入れは、リポジトリの運用に通す。** 複数の人が使うリポジトリでは、受け入れ済みの版へ直接コミットできず、黙って先へ進んだことを受け入れとは扱えない。[^kh-loose-spec-acceptance]レビューに出すための push と PR の作成で了承をどこで取るかは、[外向き操作の安全則](/this-repo/external-action-safety.md) が扱う。
 - **ユーザーの背景を決めない。** ユーザーに求めないのは、効いている仕様項目を覚えていることだけである。手法の言葉での指示も、記録の直接の編集も、仕様項目への操作として受ける。[^kh-loose-spec-user]
 
@@ -78,7 +84,7 @@ timestamp: 2027-01-01T00:00:00Z
 手法の定義は、reference に「ゆるい仕様駆動開発」という文書として置き、SKILL.md はそれを定義として参照する。[^kh-loose-spec-definition-doc]
 利用者が 2027-01-01 に決めた。手法の名前を「ゆるい仕様駆動開発」とすることも、同じときに決めた。
 
-SKILL.md は、仕様単位一つを最初から最後まで通す手順ではなく、出来事ごとの応じ方を軸に、運用だけを書く。[^kh-loose-spec-operations]
+SKILL.md は、一つの依頼を最初から最後まで通す手順ではなく、出来事ごとの応じ方を軸に、運用だけを書く。[^kh-loose-spec-operations]
 利用者は 2026-12-30 のレビューで、このスキルを単純な手順書ではなく開発手法の運用書と位置づけた。
 オーケストレーターが手法の運用者である。
 
@@ -97,13 +103,14 @@ worktree の作り方や片付け方のような、作業場所の手段は本�
 
 [^kh-loose-spec-no-edit]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#仕様項目の操作は策定と撤回だけである` expect "一度策定した仕様項目は書き換えない" external verified 667b936dc608 2ae80523.598483
 [^kh-loose-spec-discard]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "使えそうな部分があっても使わせない" external verified 667b936dc608 68a777e8.e824ea
-[^kh-loose-spec-scope]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#仕様項目が効く範囲と捨てる範囲は同じである` expect "中の仕様単位の分も含めて捨てる" external verified 667b936dc608 31889dfc.54957c
-[^kh-loose-spec-dependents]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "その仕様単位の場所に持たせる" external verified 667b936dc608 68a777e8.240007
-[^kh-loose-spec-innermost]: `skills/loose-spec-dev/SKILL.md#仕様項目は最も内側の仕様単位に置く` expect "一度の作業で作り直せる大きさ" external verified 667b936dc608 3f81031a.7f727f
+[^kh-loose-spec-scope]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#仕様項目が効く範囲と捨てる範囲は同じである` expect "中のゆるい仕様の分も含めて捨てる" external verified 667b936dc608 31889dfc.54957c
+[^kh-loose-spec-dependents]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "そのゆるい仕様の場所に持たせる" external verified 667b936dc608 68a777e8.240007
+[^kh-loose-spec-innermost]: `skills/loose-spec-dev/SKILL.md#仕様項目は最も内側のゆるい仕様に置く` expect "一度の作業で作り直せる大きさ" external verified 667b936dc608 3f81031a.7f727f
 [^kh-loose-spec-acceptance]: `skills/loose-spec-dev/SKILL.md#受け入れは取り込みの条件で決める` expect "取り込みに求める条件" external verified 667b936dc608 4d7eeaa1.1add09
 [^kh-loose-spec-user]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` expect "効いている仕様項目を覚えていなくてよい" external verified 667b936dc608 c4eabe41.bdf0f5
 [^kh-loose-spec-operations]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` external verified 667b936dc608 c4eabe41.c51d74
 [^kh-loose-spec-no-worktree]: `skills/loose-spec-dev/SKILL.md#受け入れ前の成果物は作業場所で作らせる` reject "worktree" external verified 667b936dc608 a4156952.99c415
 [^kh-loose-spec-dependents-copy]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "写させてよい" external verified 667b936dc608 68a777e8.5c3e28
 [^kh-loose-spec-definition-doc]: `skills/loose-spec-dev/SKILL.md#手法の定義は最初に読む` expect "references/loose-spec-driven-development.md" external verified 667b936dc608 ebab846f.15fd76
-[^kh-loose-spec-terms]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#用語` expect "**不変条件**" expect "**仕様単位**" reject "**ユーザー**" external verified 667b936dc608 41a75279.0f8da1
+[^kh-loose-spec-terms]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#用語` expect "**不変条件**" expect "**ゆるい仕様**" reject "**ユーザー**" reject "仕様単位" external verified 667b936dc608 41a75279.0f8da1
+[^kh-loose-spec-artifact-object]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "成果物を捨てるゆるい仕様" reject "ゆるい仕様を捨て" external

@@ -13,7 +13,7 @@ timestamp: 2027-01-01T00:00:00Z
 外向きで取り消しづらい操作（関係者に通知される・公開される）は、**ユーザーの了承を得てから行う**。了承の取り方は 2 通りある。
 
 - **作用の直前に内容を示して取る**：`gh-pr-create`、`create-issue`、`gh-release`、`gh-init` がこの形をとる。[^kh-consent-before-action]修正の指示があれば、反映して再提示する。
-- **起動時の依頼を了承とみなす**：人間が後で結果を確かめる箇所があるときに限る。`gh-review` が置くのは submit されない下書きで、submit はユーザーが行う。[^kh-consent-at-start]loop-dev プラグインでは、PR のマージと Issue を ready にする判断を人間が行う。`loose-spec-dev` は、記録や成果物をレビューに出すための push と PR の作成を、起動時の依頼を了承とみなして行う。[^kh-consent-loose-spec]取り込まれる前にレビューで人が確かめるうえ、仕様単位ごとに尋ねると、ユーザーの注意を仕様項目と受け入れに集めるという目的に反する。利用者（rinse）が 2027-01-01 に決めた。
+- **起動時の依頼を了承とみなす**：人間が後で結果を確かめる箇所があるときに限る。`gh-review` が置くのは submit されない下書きで、submit はユーザーが行う。[^kh-consent-at-start]loop-dev プラグインでは、PR のマージと Issue を ready にする判断を人間が行う。`loose-spec-dev` は、記録や成果物をレビューに出すための push と PR の作成を、起動時の依頼を了承とみなして行う。[^kh-consent-loose-spec]取り込まれる前にレビューで人が確かめるうえ、ゆるい仕様ごとに尋ねると、ユーザーの注意を仕様項目と受け入れに集めるという目的に反する。利用者（rinse）が 2027-01-01 に決めた。
 
 # push はまず試し、失敗したら委譲する
 
@@ -51,4 +51,4 @@ push と、push を誘発する操作は、**まず一度試す**（`git push or
 [^kh-consent-at-start]: `skills/gh-review/SKILL.md#pending review として置き submit は任せる` verified fe246712ee1f e8c103db.985e1e
 [^kh-review-no-event]: `skills/gh-review/SKILL.md#指摘はユーザーの判断として下書きする` verified fe246712ee1f f190ec35.9c0e5e
 [^kh-review-confidence]: `skills/gh-review/SKILL.md#深刻度と確度はチャットの一覧にだけ付ける` verified fe246712ee1f 1e95ae60.c09c0c
-[^kh-consent-loose-spec]: `skills/loose-spec-dev/SKILL.md#記録は仕様単位ごとに成果物と別に残す` expect "起動した依頼を了承とみなし" external verified 667b936dc608 3575f27d.7c1dee
+[^kh-consent-loose-spec]: `skills/loose-spec-dev/SKILL.md#記録はゆるい仕様ごとに成果物と別に残す` expect "起動した依頼を了承とみなし" external verified 667b936dc608 3575f27d.7c1dee
