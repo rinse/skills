@@ -101,16 +101,16 @@ worktree の作り方や片付け方のような、作業場所の手段は本�
 [1] `skills/loose-spec-dev/SKILL.md` と `skills/loose-spec-dev/references/` の本文。
 [2] 利用者の発言: 2026-12-30 のスキル作成の依頼、PR #24（https://github.com/rinse/skills/pull/24）のレビューの会話、同じ日の大きなプロジェクトへの対応の依頼、2027-01-01 の同じ PR のレビューの会話。確かめ直すときは利用者に尋ねる。
 
-[^kh-loose-spec-no-edit]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#仕様項目の操作は策定と撤回だけである` expect "一度策定した仕様項目は書き換えない" external verified 667b936dc608 2ae80523.598483
-[^kh-loose-spec-discard]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "使えそうな部分があっても使わせない" external verified 667b936dc608 68a777e8.e824ea
-[^kh-loose-spec-scope]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#仕様項目が効く範囲と捨てる範囲は同じである` expect "中のゆるい仕様の分も含めて捨てる" external verified 667b936dc608 31889dfc.54957c
-[^kh-loose-spec-dependents]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "そのゆるい仕様の場所に持たせる" external verified 667b936dc608 68a777e8.240007
-[^kh-loose-spec-innermost]: `skills/loose-spec-dev/SKILL.md#仕様項目は最も内側のゆるい仕様に置く` expect "一度の作業で作り直せる大きさ" external verified 667b936dc608 3f81031a.7f727f
-[^kh-loose-spec-acceptance]: `skills/loose-spec-dev/SKILL.md#受け入れは取り込みの条件で決める` expect "取り込みに求める条件" external verified 667b936dc608 4d7eeaa1.1add09
-[^kh-loose-spec-user]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` expect "効いている仕様項目を覚えていなくてよい" external verified 667b936dc608 c4eabe41.bdf0f5
-[^kh-loose-spec-operations]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` external verified 667b936dc608 c4eabe41.c51d74
-[^kh-loose-spec-no-worktree]: `skills/loose-spec-dev/SKILL.md#受け入れ前の成果物は作業場所で作らせる` reject "worktree" external verified 667b936dc608 a4156952.99c415
-[^kh-loose-spec-dependents-copy]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "写させてよい" external verified 667b936dc608 68a777e8.5c3e28
-[^kh-loose-spec-definition-doc]: `skills/loose-spec-dev/SKILL.md#手法の定義は最初に読む` expect "references/loose-spec-driven-development.md" external verified 667b936dc608 ebab846f.15fd76
-[^kh-loose-spec-terms]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#用語` expect "**不変条件**" expect "**ゆるい仕様**" reject "**ユーザー**" reject "仕様単位" external verified 667b936dc608 41a75279.0f8da1
-[^kh-loose-spec-artifact-object]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "成果物を捨てるゆるい仕様" reject "ゆるい仕様を捨て" external
+[^kh-loose-spec-no-edit]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#仕様項目の操作は策定と撤回だけである` expect "一度策定した仕様項目は書き換えない" external verified c1bac34b5512 ce7eb77e.598483
+[^kh-loose-spec-discard]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "使えそうな部分があっても使わせない" external verified c1bac34b5512 1aa71a1d.e824ea
+[^kh-loose-spec-scope]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#仕様項目が効く範囲と捨てる範囲は同じである` expect "中のゆるい仕様の分も含めて捨てる" external verified c1bac34b5512 d9103ee4.5f14a7
+[^kh-loose-spec-dependents]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "そのゆるい仕様の場所に持たせる" external verified c1bac34b5512 1aa71a1d.7acd91
+[^kh-loose-spec-innermost]: `skills/loose-spec-dev/SKILL.md#仕様項目は最も内側のゆるい仕様に置く` expect "一度の作業で作り直せる大きさ" external verified c1bac34b5512 98eb687f.5a3ace
+[^kh-loose-spec-acceptance]: `skills/loose-spec-dev/SKILL.md#受け入れは取り込みの条件で決める` expect "取り込みに求める条件" external verified c1bac34b5512 18dbd651.1add09
+[^kh-loose-spec-user]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` expect "効いている仕様項目を覚えていなくてよい" external verified c1bac34b5512 2875f2ab.bdf0f5
+[^kh-loose-spec-operations]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` external verified c1bac34b5512 2875f2ab.01c7a8
+[^kh-loose-spec-no-worktree]: `skills/loose-spec-dev/SKILL.md#受け入れ前の成果物は作業場所で作らせる` reject "worktree" external verified c1bac34b5512 739c2db8.99c415
+[^kh-loose-spec-dependents-copy]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "写させてよい" external verified c1bac34b5512 1aa71a1d.ee76da
+[^kh-loose-spec-definition-doc]: `skills/loose-spec-dev/SKILL.md#手法の定義は最初に読む` expect "references/loose-spec-driven-development.md" external verified c1bac34b5512 56f68cad.15fd76
+[^kh-loose-spec-terms]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#用語` expect "**不変条件**" expect "**ゆるい仕様**" reject "**ユーザー**" reject "仕様単位" external verified c1bac34b5512 b470ef15.7fc4c4
+[^kh-loose-spec-artifact-object]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "成果物を捨てるゆるい仕様" reject "ゆるい仕様を捨て" external verified c1bac34b5512 1aa71a1d.92a11c
