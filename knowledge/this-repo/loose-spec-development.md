@@ -1,13 +1,13 @@
 ---
 type: Design Principle
-title: ゆるい仕様開発の決定と出どころ
-description: loose-spec-dev が運用する開発手法について利用者が決めたこと（項目を書き換えない、撤回で成果物を捨てる理由と範囲、大きなプロジェクトと開発者のユーザーを前提に入れる、本文を運用書として組み立てる、作業場所の作り方を書かない）と、その出どころ。
+title: ゆるい仕様駆動開発の決定と出どころ
+description: loose-spec-dev が運用する開発手法について利用者が決めたこと（項目を書き換えない、撤回で成果物を捨てる理由と範囲、大きなプロジェクトと開発者のユーザーを前提に入れる、手法の定義を独立した文書に置き本文を運用書として組み立てる、作業場所の作り方を書かない）と、その出どころ。
 tags: [loose-spec-dev, design-principle, orchestration]
-timestamp: 2026-12-30T00:00:00Z
+timestamp: 2027-01-01T00:00:00Z
 ---
 
-`loose-spec-dev` の本文には、手法の規則だけが書かれている。
-規則の理由は、利用者（rinse）が 2026-12-30 に、スキル作成の依頼、PR #24 のレビュー、手法を大きなプロジェクトでも使える形にする依頼の三つで述べた。
+`loose-spec-dev` の本文と reference には、手法の規則だけが書かれている。
+規則の理由は、利用者（rinse）が 2026-12-30 に、スキル作成の依頼、PR #24 のレビュー、手法を大きなプロジェクトでも使える形にする依頼の三つで述べ、2027-01-01 に、同じ PR のレビューで足した。
 理由を知らずに本文を直すと、利用者が退けた形に戻しかねないので、理由と出どころをここに残す。
 以下の決定を変えるかどうかは、利用者に尋ねる。
 
@@ -48,21 +48,27 @@ timestamp: 2026-12-30T00:00:00Z
 この扱いは、次の節の依頼に応えた設計である。
 撤回する単位の成果物から、ほかの単位に要る部分を見分けて残すやり方は、単位の境界がコードに無いと、撤回のたびに実装を読み解くことになり、単位が増えると続かない。
 
+頼っていた単位を直すワーカーは、捨てた成果物を読み、要る処理を自分の場所へ写してよい。[^kh-loose-spec-dependents-copy]
+利用者が 2027-01-01 に決めた。その単位の項目は撤回されていないので、書き直す負担を課す理由が無い。
+
 # 大きなプロジェクトと開発者のユーザーを前提に入れる
 
 利用者は 2026-12-30 に、手法を大きなプロジェクトでも使える形に発展させることと、ユーザーに開発者としての背景を求めないと読める前提をなくすことを求め、枠組みを根本から見直すことも認めた。
 本文の次の組み立ては、この依頼に応えた設計である。
 
 - **単位は入れ子になり、リポジトリの中に場所を持つ。** 項目を最も内側の単位に置くことで、撤回で捨てる範囲を、一人のワーカーが作り直せる大きさに収める。[^kh-loose-spec-innermost]
-- **記録の変更と成果物の受け入れは、リポジトリの運用に通す。** 複数の人が使うリポジトリでは、受け入れ済みの版へ直接コミットできず、黙って先へ進んだことを受け入れとは扱えない。[^kh-loose-spec-acceptance]
+- **記録の変更と成果物の受け入れは、リポジトリの運用に通す。** 複数の人が使うリポジトリでは、受け入れ済みの版へ直接コミットできず、黙って先へ進んだことを受け入れとは扱えない。[^kh-loose-spec-acceptance]レビューに出すための push と PR の作成で了承をどこで取るかは、[外向き操作の安全則](/this-repo/external-action-safety.md) が扱う。
 - **ユーザーの背景を決めない。** ユーザーに求めないのは、効いている項目を覚えていることだけである。手法の言葉での指示も、記録の直接の編集も、項目への操作として受ける。[^kh-loose-spec-user]
 
 利用者が述べたのは依頼であり、個々の決まりではない。
 
-# 本文は手法の運用書として組み立てる
+# 手法の定義は独立した文書に置き、本文は運用書として組み立てる
 
-本文は、単位一つを最初から最後まで通す手順ではなく、手法の定義と、出来事ごとの応じ方で組み立てる。[^kh-loose-spec-operations]
-利用者はレビューで、このスキルを単純な手順書ではなく開発手法の運用書と位置づけた。
+手法の定義は、reference に「ゆるい仕様駆動開発」という文書として置き、SKILL.md はそれを定義として参照する。[^kh-loose-spec-definition-doc]
+利用者が 2027-01-01 に決めた。手法の名前を「ゆるい仕様駆動開発」とすることも、同じときに決めた。
+
+SKILL.md は、単位一つを最初から最後まで通す手順ではなく、出来事ごとの応じ方を軸に、運用だけを書く。[^kh-loose-spec-operations]
+利用者は 2026-12-30 のレビューで、このスキルを単純な手順書ではなく開発手法の運用書と位置づけた。
 オーケストレーターが手法の運用者である。
 
 手順を軸に組み立てると、項目の積み重ね、過去の項目の撤回、記録の残し方が、手順の後ろに足された扱いになる。利用者はこれを設計の不足と評価した。
@@ -76,14 +82,16 @@ worktree の作り方や片付け方のような、作業場所の手段は本�
 # Citations
 
 [1] `skills/loose-spec-dev/SKILL.md` と `skills/loose-spec-dev/references/` の本文。
-[2] 利用者の発言: 2026-12-30 のスキル作成の依頼、PR #24（https://github.com/rinse/skills/pull/24）のレビューの会話、同じ日の大きなプロジェクトへの対応の依頼。確かめ直すときは利用者に尋ねる。
+[2] 利用者の発言: 2026-12-30 のスキル作成の依頼、PR #24（https://github.com/rinse/skills/pull/24）のレビューの会話、同じ日の大きなプロジェクトへの対応の依頼、2027-01-01 の同じ PR のレビューの会話。確かめ直すときは利用者に尋ねる。
 
-[^kh-loose-spec-no-edit]: `skills/loose-spec-dev/SKILL.md#ゆるい仕様開発は項目を書き換えない` expect "策定と撤回の二つだけ" external verified 55f8f4edc191 809cd0da.c62b5c
+[^kh-loose-spec-no-edit]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#項目への操作は策定と撤回の二つだけである` expect "一度策定した項目は書き換えない" external verified 55f8f4edc191 809cd0da.c62b5c
 [^kh-loose-spec-discard]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "使えそうな部分があっても使わせない" external verified 55f8f4edc191 358d858e.c893d3
-[^kh-loose-spec-scope]: `skills/loose-spec-dev/SKILL.md#ゆるい仕様開発は項目を書き換えない` expect "中の単位の分も含めて捨てる" external verified 55f8f4edc191 809cd0da.c295e8
+[^kh-loose-spec-scope]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#項目が効く範囲と捨てる範囲は同じである` expect "中の単位の分も含めて捨てる" external verified 55f8f4edc191 809cd0da.c295e8
 [^kh-loose-spec-dependents]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "その単位の場所に持たせる" external verified 55f8f4edc191 358d858e.08f820
 [^kh-loose-spec-innermost]: `skills/loose-spec-dev/SKILL.md#項目は最も内側の単位に置く` expect "一度の作業で作り直せる大きさ" external verified 55f8f4edc191 93f51f1d.716990
 [^kh-loose-spec-acceptance]: `skills/loose-spec-dev/SKILL.md#受け入れは取り込みの条件で決める` expect "取り込みに求める条件" external verified 55f8f4edc191 62874b92.1add09
 [^kh-loose-spec-user]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` expect "効いている項目を覚えていなくてよい" external verified 55f8f4edc191 fcd4cded.9be690
 [^kh-loose-spec-operations]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` external verified 55f8f4edc191 fcd4cded.203d30
 [^kh-loose-spec-no-worktree]: `skills/loose-spec-dev/SKILL.md#受け入れ前の成果物は作業場所で作らせる` reject "worktree" external verified 55f8f4edc191 c0ff15ef.99c415
+[^kh-loose-spec-dependents-copy]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "写させてよい" external
+[^kh-loose-spec-definition-doc]: `skills/loose-spec-dev/SKILL.md#手法の定義は最初に読む` expect "references/loose-spec-driven-development.md" external
