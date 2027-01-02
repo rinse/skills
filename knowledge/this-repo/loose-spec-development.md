@@ -90,6 +90,15 @@ timestamp: 2027-01-02T00:00:00Z
 定義の文書に、分ける側の理由だけを書くと、細かく分かれる。
 二度目の机上評価では、「別々に捨てることがありうるものは、別のゆるい仕様に分ける」と書いた文面を読んだ二つのエージェントが、小さなツールの最初の依頼で、ゆるい仕様を三つと四つに分け、仕様間の不変条件を一つずつ足した。
 
+# ユーザーが決めた不変条件の撤回は、捨てる範囲を示して返事を待つ
+
+ユーザーの発言を、ユーザーが決めた不変条件の撤回と読んだときは、捨てる範囲と、撤回せずに済む案を示して、ユーザーの返事を待つ。[^kh-loose-spec-retract-wait]
+これは、2027-01-02 に運用の文書を定義の文書に照らして見直したときの設計であり、利用者が個別に決めたものではない。
+ゆるい仕様を粗く分けると、一つの撤回でプロジェクト全体の成果物を捨てることがある。
+見直しのための机上の確認では、「CSV はもう要らない」という発言を撤回と読み、受け入れたばかりのツール全体を、ユーザーに尋ねずに作り直すことになった。
+定義の文書は、捨てる負担を、不変条件を決めた者が考えを変えたときに負うものとしている。捨てる範囲を知らずに言った一言で捨てると、決めた者が負担を見て決めたことにならない。
+「（推察）」と「（仕様間）」の不変条件は、オーケストレーターが決めたものなので、範囲がゆるい仕様一つ分に収まる限り、尋ねずに撤回する。
+
 # 成果物を捨てるのは不変条件を最小限にする動機のためである
 
 不変条件が撤回されたら、使えそうなコードがあっても、その不変条件を守っていた成果物を捨てる。[^kh-loose-spec-discard]
@@ -173,6 +182,7 @@ worktree の作り方や片付け方のような、作業場所の手段は本�
 [^kh-loose-spec-no-copy]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#前提を失った不変条件は一緒に撤回する` expect "文面に写さない" external verified 05bd4a3e97f9 90b6be41.13e8d6
 [^kh-loose-spec-stated]: `skills/loose-spec-dev/SKILL.md#不変条件にするかは受け取れるかで決める` expect "合っているかは尋ねない" external verified 05bd4a3e97f9 965a5e34.8f12bf
 [^kh-loose-spec-divide-choice]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#不変条件を守る範囲と捨てる範囲は同じである` expect "運用での選択である" reject "別々に捨てることがありうるものは" external verified 05bd4a3e97f9 bb9b974b.4c84dd
+[^kh-loose-spec-retract-wait]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "ユーザーの返事を待つ" external
 [^kh-loose-spec-coarse]: `skills/loose-spec-dev/SKILL.md#不変条件は最も内側のゆるい仕様に置く` expect "粗く分ける" expect "迷ったら分けず" external verified 05bd4a3e97f9 e2454b1f.00276a
 [^kh-loose-spec-reader]: `skills/loose-spec-dev/references/loose-spec-driven-development.md` reject "運用する側" reject "エージェント" external verified 05bd4a3e97f9 e805cc24.03f6f9
 [^kh-loose-spec-lapse]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#理由が無くなった不変条件は失効する` expect "失効では、成果物を捨てない" external verified 46403ac25ff4 65221a8a.493286
