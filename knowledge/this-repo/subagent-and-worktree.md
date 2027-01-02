@@ -1,12 +1,12 @@
 ---
 type: Design Principle
 title: Subagent 委譲と worktree の制約
-description: 担当範囲で完結しレビューで正せる作業を Subagent へ委譲してオーケストレーターのコンテキストを空け、一貫性と判断はオーケストレーターが保持する設計と、worktree をプロジェクト直下に置く許可上の制約。
+description: 担当範囲で完結しレビューで正せる作業を Subagent へ委譲してオーケストレーターのコンテキストを空け、一貫性と判断はオーケストレーターが保持する設計、やり直せる判断をワーカーに渡す loose-spec-dev の扱い、worktree をプロジェクト直下に置く許可上の制約。
 tags: [subagent, worktree, context-window, cost, orchestration]
-timestamp: 2026-12-27T00:00:00Z
+timestamp: 2026-12-30T00:00:00Z
 ---
 
-`concurrent-dev` と `gh-release` に共通する、Subagent の使い方と、その前提になるファイルアクセス許可の制約。
+Subagent に作業を委譲するスキル（`concurrent-dev`、`gh-release`、`loose-spec-dev`）が、何を委譲し何を手元に残すかと、その前提になるファイルアクセス許可の制約。
 
 # 委譲するのは「機械作業」、判断は手元に残す
 
@@ -14,6 +14,13 @@ Subagent に委譲すべきなのは、**担当範囲だけを見れば進めら
 
 - `gh-release`: トークンを食う**差分の読解だけ**を Haiku の Subagent に委譲し、**事実抽出に徹させる**（bump 種別やバージョンは決めさせない）。最終的なバージョン判断・ノート合成・タグ作成はオーケストレーターが、自分が読んだログと Subagent の報告を突き合わせて行う。
 - `concurrent-dev`: **テスト作成と実装**を難易度に応じて Haiku / Sonnet / Opus の Subagent に委譲。一見重要に見えるこれらは一貫性を保つうえでは些事で、むしろ細々して見えるタスク分解・準備（ブランチ・worktree 作成）・レビュー・マージ・後片付けが一貫性を左右するため、これらはオーケストレーターが行う。「全タスクの差分を一人が読む」ことが並列開発で崩れがちな一貫性（重複実装・命名のずれ）を守る唯一の方法、と明言。同じ基準で、タスク分解前のコードベース調査（結論だけ受け取る）と、出力の長いテスト・ビルドの実行と失敗の切り分け（進めるかの判断と、タスク間の意味的な衝突の調査は手元に残す）も委譲する。
+
+# loose-spec-dev はやり直せる判断をワーカーに渡す
+
+`loose-spec-dev` のオーケストレーターが手元に残す判断は、何を不変条件にするか、不変条件をどのゆるい仕様に置くか、成果物が不変条件を満たすかの三つである。
+不変条件に無い判断は、ワーカーに渡す。
+上の二つのスキルは、判断を渡してよい根拠を「後段のレビューで正せる」ことに置く。`loose-spec-dev` は、「不変条件に無いことは、いつ変えてもよい」ことに置く。
+手法についての決定と出どころは [ゆるい仕様駆動開発の決定と出どころ](/this-repo/loose-spec-development.md) が扱う。
 
 # モデルは難易度で割り当てる
 
@@ -31,4 +38,4 @@ Subagent に委譲すべきなのは、**担当範囲だけを見れば進めら
 
 # Citations
 
-[1] `skills/concurrent-dev/SKILL.md`, `skills/gh-release/SKILL.md` の本文。
+[1] `skills/concurrent-dev/SKILL.md`, `skills/gh-release/SKILL.md`, `skills/loose-spec-dev/SKILL.md` の本文。

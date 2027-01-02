@@ -17,6 +17,7 @@ okf_version: "0.1"
 * [外向き操作の安全則](this-repo/external-action-safety.md) - 取り消しづらい操作は了承を得てから、push はまず試し失敗時に委譲、保守的な既定
 * [ツール検出とフォールバック](this-repo/tool-gating-and-fallbacks.md) - 依存ツールの検出・導入提案・「未導入 ≠ 対象外」・MCP フォールバック
 * [Subagent 委譲と worktree の制約](this-repo/subagent-and-worktree.md) - 高コスト/並列作業の委譲とオーケストレーターによる判断の保持
+* [ゆるい仕様駆動開発の決定と出どころ](this-repo/loose-spec-development.md) - loose-spec-dev の手法について利用者が決めたことと、その理由
 
 # Agent Skills（プラットフォーム）の仕様とベストプラクティス
 
