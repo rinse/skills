@@ -51,4 +51,4 @@ push と、push を誘発する操作は、**まず一度試す**（`git push or
 [^kh-consent-at-start]: `skills/gh-review/SKILL.md#pending review として置き submit は任せる` verified fe246712ee1f e8c103db.985e1e
 [^kh-review-no-event]: `skills/gh-review/SKILL.md#指摘はユーザーの判断として下書きする` verified fe246712ee1f f190ec35.9c0e5e
 [^kh-review-confidence]: `skills/gh-review/SKILL.md#深刻度と確度はチャットの一覧にだけ付ける` verified fe246712ee1f 1e95ae60.c09c0c
-[^kh-consent-loose-spec]: `skills/loose-spec-dev/SKILL.md#記録はゆるい仕様ごとに成果物と別に残す` expect "起動した依頼を了承とみなし" external verified c1bac34b5512 90c6963b.7c1dee
+[^kh-consent-loose-spec]: `skills/loose-spec-dev/SKILL.md#記録はゆるい仕様ごとに成果物と別に残す` expect "起動した依頼を了承とみなし" external verified 57f831877d90 6cd62a5c.7c1dee
