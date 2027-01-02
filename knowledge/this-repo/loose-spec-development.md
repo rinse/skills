@@ -184,33 +184,33 @@ worktree の作り方や片付け方のような、作業場所の手段は本�
 [2] 利用者の発言: 2026-12-30 のスキル作成の依頼、PR #24（https://github.com/rinse/skills/pull/24）のレビューの会話、同じ日の大きなプロジェクトへの対応の依頼、2027-01-01 と 2027-01-02 の同じ PR のレビューの会話。確かめ直すときは利用者に尋ねる。
 
 [^kh-loose-spec-no-edit]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#不変条件の操作は策定と撤回だけである` expect "一度策定した不変条件は書き換えない" external verified 05bd4a3e97f9 dc6e8926.0dda5d
-[^kh-loose-spec-discard]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "使えそうな部分があっても使わせない" external verified 5e3018029c3c fdcc88f4.80f0d6
-[^kh-loose-spec-scope]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#不変条件を守る範囲と捨てる範囲は同じである` expect "中のゆるい仕様の分も含めて捨てる" external verified 5e3018029c3c 4b4673ec.5f14a7
-[^kh-loose-spec-dependents]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "そのゆるい仕様の場所に持たせる" external verified 5e3018029c3c fdcc88f4.089e42
+[^kh-loose-spec-discard]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "使えそうな部分があっても使わせない" external verified ac2dbbb0d185 40bc1f15.80f0d6
+[^kh-loose-spec-scope]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#不変条件を守る範囲と捨てる範囲は同じである` expect "中のゆるい仕様の分も含めて捨てる" external verified ac2dbbb0d185 85e6b828.5f14a7
+[^kh-loose-spec-dependents]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "そのゆるい仕様の場所に持たせる" external verified ac2dbbb0d185 40bc1f15.089e42
 [^kh-loose-spec-innermost]: `skills/loose-spec-dev/SKILL.md#不変条件は最も内側のゆるい仕様に置く` expect "一度の作業で作り直せる大きさ" external verified e9e09736b9fc 82142cfe.86b932
 [^kh-loose-spec-acceptance]: `skills/loose-spec-dev/SKILL.md#受け入れはユーザーが決める` expect "それを見たユーザーが決める" external verified e9e09736b9fc 55aca15a.c4d91e
-[^kh-loose-spec-user]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` expect "有効な不変条件を覚えていなくてよい" external verified 5e3018029c3c d17dbb6c.0eafb3
-[^kh-loose-spec-operations]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` external verified 5e3018029c3c d17dbb6c.01c7a8
+[^kh-loose-spec-user]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` expect "有効な不変条件を覚えていなくてよい" external verified ac2dbbb0d185 a2bb3649.0eafb3
+[^kh-loose-spec-operations]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` external verified ac2dbbb0d185 a2bb3649.01c7a8
 [^kh-loose-spec-no-worktree]: `skills/loose-spec-dev/SKILL.md#受け入れ前の成果物は作業場所で作らせる` reject "worktree" external verified e9e09736b9fc 08b50468.99c415
-[^kh-loose-spec-dependents-copy]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "写させてよい" external verified 5e3018029c3c fdcc88f4.ee76da
+[^kh-loose-spec-dependents-copy]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "写させてよい" external verified ac2dbbb0d185 40bc1f15.ee76da
 [^kh-loose-spec-definition-doc]: `skills/loose-spec-dev/SKILL.md#手法の定義は最初に読む` expect "references/loose-spec-driven-development.md" external verified e9e09736b9fc 0761407c.15fd76
 [^kh-loose-spec-terms]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#用語` expect "**不変条件**" expect "**ゆるい仕様**" reject "**ユーザー**" reject "仕様単位" reject "仕様項目" external verified 05bd4a3e97f9 d74f25b1.86617d
-[^kh-loose-spec-artifact-object]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "成果物を捨てるゆるい仕様" reject "ゆるい仕様を捨て" external verified 5e3018029c3c fdcc88f4.92a11c
-[^kh-loose-spec-explicit]: `skills/loose-spec-dev/SKILL.md#不変条件にするかは受け取れるかで決める` expect "どちらに分けたかをユーザーに明示する" external verified e9e09736b9fc a72a5868.3700ae
+[^kh-loose-spec-artifact-object]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "成果物を捨てるゆるい仕様" reject "ゆるい仕様を捨て" external verified ac2dbbb0d185 40bc1f15.92a11c
+[^kh-loose-spec-explicit]: `skills/loose-spec-dev/SKILL.md#不変条件にするかは受け取れるかで決める` expect "どちらに分けたかをユーザーに明示する" external verified ac2dbbb0d185 01d271af.3700ae
 [^kh-loose-spec-add]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#不変条件の操作は策定と撤回だけである` expect "既にある成果物は捨てない" external verified 05bd4a3e97f9 dc6e8926.e9655b
 [^kh-loose-spec-presuppose]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#前提を失った不変条件は一緒に撤回する` expect "代わりに策定し直す不変条件のもとで成り立つかを見る" expect "不変条件の文面だけで判断する" external verified 05bd4a3e97f9 90b6be41.b459a0
 [^kh-loose-spec-no-copy]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#前提を失った不変条件は一緒に撤回する` expect "文面に写さない" external verified 05bd4a3e97f9 90b6be41.13e8d6
-[^kh-loose-spec-stated]: `skills/loose-spec-dev/SKILL.md#不変条件にするかは受け取れるかで決める` expect "合っているかは尋ねない" expect "数や範囲を補って" external
-[^kh-loose-spec-divide-choice]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#不変条件を守る範囲と捨てる範囲は同じである` expect "運用での選択である" reject "別々に捨てることがありうるものは" external verified 5e3018029c3c 4b4673ec.4c84dd
-[^kh-loose-spec-retract-wait]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "印によらず、返事を待つ" expect "選んでもらう" external
-[^kh-loose-spec-reuse-choice]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#不変条件を守る範囲と捨てる範囲は同じである` expect "推察したものであっても" expect "ユーザーが選べる" expect "流用を選ばない限り、完全に捨てる" external
-[^kh-loose-spec-infer-facts]: `skills/loose-spec-dev/SKILL.md#不変条件にするかは受け取れるかで決める` expect "リポジトリから読み取れる事実に限る" external
-[^kh-loose-spec-interpret]: `skills/loose-spec-dev/SKILL.md#不変条件にするかは受け取れるかで決める` expect "どの解釈でも成り立つ文面" external
-[^kh-loose-spec-rebuild-orders]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "注文としてワーカーに渡す" reject "注文して直させた振る舞いも候補" external
-[^kh-loose-spec-presuppose-write]: `skills/loose-spec-dev/SKILL.md#不変条件にするかは受け取れるかで決める` expect "前提にする不変条件を一つ足す" reject "前提にしない形で書く" external
+[^kh-loose-spec-stated]: `skills/loose-spec-dev/SKILL.md#不変条件にするかは受け取れるかで決める` expect "合っているかは尋ねない" expect "数や範囲を補って" external verified ac2dbbb0d185 01d271af.47de89
+[^kh-loose-spec-divide-choice]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#不変条件を守る範囲と捨てる範囲は同じである` expect "運用での選択である" reject "別々に捨てることがありうるものは" external verified ac2dbbb0d185 85e6b828.4c84dd
+[^kh-loose-spec-retract-wait]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "印によらず、返事を待つ" expect "選んでもらう" external verified ac2dbbb0d185 40bc1f15.a0255e
+[^kh-loose-spec-reuse-choice]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#不変条件を守る範囲と捨てる範囲は同じである` expect "推察したものであっても" expect "ユーザーが選べる" expect "流用を選ばない限り、完全に捨てる" external verified ac2dbbb0d185 85e6b828.1d6b54
+[^kh-loose-spec-infer-facts]: `skills/loose-spec-dev/SKILL.md#不変条件にするかは受け取れるかで決める` expect "リポジトリから読み取れる事実に限る" external verified ac2dbbb0d185 01d271af.1a4fdd
+[^kh-loose-spec-interpret]: `skills/loose-spec-dev/SKILL.md#不変条件にするかは受け取れるかで決める` expect "どの解釈でも成り立つ文面" external verified ac2dbbb0d185 01d271af.6d8335
+[^kh-loose-spec-rebuild-orders]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "注文としてワーカーに渡す" reject "注文して直させた振る舞いも候補" external verified ac2dbbb0d185 40bc1f15.a315e8
+[^kh-loose-spec-presuppose-write]: `skills/loose-spec-dev/SKILL.md#不変条件にするかは受け取れるかで決める` expect "前提にする不変条件を一つ足す" reject "前提にしない形で書く" external verified ac2dbbb0d185 01d271af.76020a
 [^kh-loose-spec-revert]: `skills/loose-spec-dev/references/rebuild.md#不変条件が元に戻ったら捨てた成果物を使う` expect "記録を元に戻す" external verified 5e3018029c3c 45f1463c.6a1dc2
-[^kh-loose-spec-impl-choice]: `skills/loose-spec-dev/SKILL.md#不変条件にするかは受け取れるかで決める` expect "実装の選択" external verified 5e3018029c3c a72a5868.1f2b51
+[^kh-loose-spec-impl-choice]: `skills/loose-spec-dev/SKILL.md#不変条件にするかは受け取れるかで決める` expect "実装の選択" external verified ac2dbbb0d185 01d271af.1f2b51
 [^kh-loose-spec-coarse]: `skills/loose-spec-dev/SKILL.md#不変条件は最も内側のゆるい仕様に置く` expect "粗く分ける" expect "迷ったら分けず" external verified e9e09736b9fc 82142cfe.00276a
-[^kh-loose-spec-reader]: `skills/loose-spec-dev/references/loose-spec-driven-development.md` reject "運用する側" reject "エージェント" external verified 5e3018029c3c 143a7ab6.03f6f9
+[^kh-loose-spec-reader]: `skills/loose-spec-dev/references/loose-spec-driven-development.md` reject "運用する側" reject "エージェント" external verified ac2dbbb0d185 ec366b84.03f6f9
 [^kh-loose-spec-lapse]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#理由が無くなった不変条件は失効する` expect "失効では、成果物を捨てない" external verified 46403ac25ff4 65221a8a.493286
 [^kh-loose-spec-entrance]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#不変条件には何が成り立つかだけを書く` expect "入口は単なる振る舞いである" external verified 46403ac25ff4 e8f7a7d4.19be97
