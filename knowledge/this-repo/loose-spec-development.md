@@ -3,11 +3,11 @@ type: Design Principle
 title: ゆるい仕様駆動開発の決定と出どころ
 description: loose-spec-dev が運用する開発手法について利用者が決めたこと（仕様項目を書き換えない、撤回で成果物を捨てる理由と範囲、大きなプロジェクトと開発者のユーザーを前提に入れる、手法の定義を独立した文書に置き本文を運用書として組み立てる、作業場所の作り方を書かない）と、その出どころ。
 tags: [loose-spec-dev, design-principle, orchestration]
-timestamp: 2027-01-01T00:00:00Z
+timestamp: 2027-01-02T00:00:00Z
 ---
 
 `loose-spec-dev` の本文と reference には、手法の規則だけが書かれている。
-規則の理由は、利用者（rinse）が 2026-12-30 に、スキル作成の依頼、PR #24 のレビュー、手法を大きなプロジェクトでも使える形にする依頼の三つで述べ、2027-01-01 に、同じ PR のレビューで足した。
+規則の理由は、利用者（rinse）が 2026-12-30 に、スキル作成の依頼、PR #24 のレビュー、手法を大きなプロジェクトでも使える形にする依頼の三つで述べ、2027-01-01 と 2027-01-02 に、同じ PR のレビューで足した。
 理由を知らずに本文を直すと、利用者が退けた形に戻しかねないので、理由と出どころをここに残す。
 以下の決定を変えるかどうかは、利用者に尋ねる。
 
@@ -15,7 +15,7 @@ timestamp: 2027-01-01T00:00:00Z
 
 仕様項目（不変条件を一つ書いたもの）は書き換えず、仕様項目に対して行う操作は策定と撤回だけにする。[^kh-loose-spec-no-edit]
 利用者は、この手法の根本にある理想を「仕様変更の存在しない仕様駆動開発」と述べた。
-仕様項目は矛盾なく積み重なり、仕様項目に無い振る舞いの変更は仕様の外に置かれ、効いている仕様項目の集まりがプロジェクトの像になる。
+仕様項目は矛盾なく積み重なり、仕様項目に無い振る舞いの変更は仕様の外に置かれ、有効な仕様項目の集まりがプロジェクトの像になる。
 
 この理想から、依頼の中身は、仕様項目か、単なる振る舞いへの注文かの二つに分かれる。
 頼まれたが仕様項目にしなかったことを記録する場所は設けない。設けると、仕様項目でも注文でもない三つ目の区分ができる。
@@ -38,19 +38,33 @@ timestamp: 2027-01-01T00:00:00Z
 このため、捨てる対象と作り直す対象は「ゆるい仕様の成果物」と書く。[^kh-loose-spec-artifact-object]
 「ゆるい仕様を捨てる」と書くと、仕様そのものを捨てると読める。捨てるのは成果物で、仕様項目の記録は残る。
 
+# 定義の文書に書くことと、運用に書くことの線引き
+
+利用者は 2027-01-02 に、定義の文書だけを読ませた机上評価の結果を受けて、次のように決めた。
+
+- **依頼のどこが不変条件かを見分けて明示するのは、運用する側の仕事である。**[^kh-loose-spec-explicit] 評価では、同じ希望（一覧の並び順）を一方のエージェントが仕様項目にし、もう一方が単なる振る舞いとして扱った。利用者はこれを定義の文書の欠けとは見ず、運用する側が不変条件をそうと明示しなければならないことが示された、と判断した。見分け方は SKILL.md に書き、定義の文書には足さない。
+- **仕様項目を足しても、既にある成果物は捨てない。**[^kh-loose-spec-add] 足した仕様項目を守る成果物を作り足す。新しい機能への入口のような単なる振る舞いは、それに伴って変わることがある。
+- **前提にしているかどうかは、成果物の作りではなく、仕様項目の文面だけで判断する。**[^kh-loose-spec-presuppose] 判断しやすいように、前提にしていることを文面に明示する。評価では、二つのエージェントが前提を広く取り、一つの撤回が全項目に及んだ。
+- **使わなくなったデータの整理は、手法の対象外とする。** 撤回して策定し直すときはデータの移し替えが要るので、撤回の時点でデータを消す決まりは置けない。
+- **定義の文書に「エージェント」と書かない。** 手法は、運用する側も作る側も人が務めてよい。「作る側」は、運用する側と分けたときの、仕様項目を書き、成果物を作り、捨てる側を指す。エージェントの話は SKILL.md に集める。
+- **「効く」のような、何を言っているか決まらない語を使わない。** 「有効である」「守る」のように、指すことが決まる語で書く。
+- **不変条件の言い換え（「動かさないと決めたこと」など）は、同じものを指すと明示する。**
+
+「運用する側」という語は、「作る側」と対になる役割の名前として、この決定を文書に書くときに置いた。利用者が選んだ語ではない。
+
 # 成果物を捨てるのは仕様項目を最小限にする動機のためである
 
-仕様項目が撤回されたら、使えそうなコードがあっても、その仕様項目が効いていた成果物を捨てる。[^kh-loose-spec-discard]
+仕様項目が撤回されたら、使えそうなコードがあっても、その仕様項目を守っていた成果物を捨てる。[^kh-loose-spec-discard]
 捨てる負担があることで、利用者とエージェントの両方が、仕様項目を最小限にしようとする。これが利用者の述べた理由である。
 
 本文に書く理由も、この動機にする。
 「前の前提で書いたコードに手を入れると、覆った前提が構造に残る」のようにコードの質を理由にすると、覆った前提と関係の無いコードは残してよいと読める。
 同じ理由で、条件を緩めるだけの撤回でも捨てる。前の成果物が新しい仕様と矛盾しないことを残す理由にすると、緩める撤回では何も捨てなくなる。
 
-# 捨てる範囲は仕様項目が効く範囲と同じにする
+# 捨てる範囲は仕様項目を守る範囲と同じにする
 
-仕様項目は、置いたゆるい仕様の成果物と、その中のすべてのゆるい仕様の成果物に効く。撤回で捨てるのも、同じ範囲の成果物である。[^kh-loose-spec-scope]
-効く範囲と捨てる範囲がずれると、撤回された仕様項目のもとで作られた成果物が、捨てられずに残る。
+仕様項目は、置いたゆるい仕様の成果物と、その中のすべてのゆるい仕様の成果物が守る。撤回で捨てるのも、同じ範囲の成果物である。[^kh-loose-spec-scope]
+守る範囲と捨てる範囲がずれると、撤回された仕様項目のもとで作られた成果物が、捨てられずに残る。
 範囲を同じにすると、捨てる負担は、仕様項目の数だけでなく、仕様項目を外側のゆるい仕様に置くことにもかかる。
 
 利用者は PR #24 のレビューで、依存を次の二つに分けて扱うと決めた。
@@ -58,7 +72,7 @@ timestamp: 2027-01-01T00:00:00Z
 - **仕様項目が前提にしている依存**：ほかの仕様項目が、撤回する仕様項目が成り立たないと成り立たない。両方を撤回する。
 - **実装が使っているだけの依存**：ほかのゆるい仕様の成果物が、捨てる成果物の振る舞いに頼っているが、自分の仕様項目は成り立ちうる。頼っている成果物は捨てない。
 
-追加したい仕様項目が効いている仕様項目と矛盾するときは、効いている仕様項目のほうを撤回する。これも利用者の判断である。
+追加したい仕様項目が有効な仕様項目と矛盾するときは、有効な仕様項目のほうを撤回する。これも利用者の判断である。
 
 実装が使っているだけの依存は、仕様間の仕様項目で扱う。
 成果物がほかのゆるい仕様の成果物に頼ってよいのは仕様項目に書かれた振る舞いだけで、頼っていた仕様項目が撤回されたら、頼っていた成果物を、代わりの仕様項目に頼る形か、要る処理を自分の場所に持つ形に直す。[^kh-loose-spec-dependents]
@@ -66,7 +80,7 @@ timestamp: 2027-01-01T00:00:00Z
 捨てる成果物から、ほかの成果物に要る部分を見分けて残すやり方は、成果物の境界がコードに無いと、撤回のたびに実装を読み解くことになり、ゆるい仕様が増えると続かない。
 
 頼っていた成果物を直すワーカーは、捨てた成果物を読み、要る処理を自分の場所へ写してよい。[^kh-loose-spec-dependents-copy]
-利用者が 2027-01-01 に決めた。その成果物に効く仕様項目は撤回されていないので、書き直す負担を課す理由が無い。
+利用者が 2027-01-01 に決めた。その成果物が守る仕様項目は撤回されていないので、書き直す負担を課す理由が無い。
 
 # 大きなプロジェクトと開発者のユーザーを前提に入れる
 
@@ -74,8 +88,9 @@ timestamp: 2027-01-01T00:00:00Z
 本文の次の組み立ては、この依頼に応えた設計である。
 
 - **ゆるい仕様は入れ子になり、リポジトリの中に場所を持つ。** 仕様項目を最も内側のゆるい仕様に置くことで、撤回で捨てる範囲を、一人のワーカーが作り直せる大きさに収める。[^kh-loose-spec-innermost]
-- **記録の変更と成果物の受け入れは、リポジトリの運用に通す。** 複数の人が使うリポジトリでは、受け入れ済みの版へ直接コミットできず、黙って先へ進んだことを受け入れとは扱えない。[^kh-loose-spec-acceptance]レビューに出すための push と PR の作成で了承をどこで取るかは、[外向き操作の安全則](/this-repo/external-action-safety.md) が扱う。
-- **ユーザーの背景を決めない。** ユーザーに求めないのは、効いている仕様項目を覚えていることだけである。手法の言葉での指示も、記録の直接の編集も、仕様項目への操作として受ける。[^kh-loose-spec-user]
+- **記録の変更と成果物の取り込みは、リポジトリの運用に通す。** 複数の人が使うリポジトリでは、受け入れ済みの版へ直接コミットできない。レビューに出すための push と PR の作成で了承をどこで取るかは、[外向き操作の安全則](/this-repo/external-action-safety.md) が扱う。
+- **受け入れるかどうかは、ユーザーが決める。**[^kh-loose-spec-acceptance] 成果物ができたら、オーケストレーターがユーザーに動作確認を頼むか、動作確認をやって見せ、ユーザーが可否を決める。利用者が 2027-01-02 に決めた。ユーザーが黙って先へ進んだことは、受け入れとして扱わない。
+- **ユーザーの背景を決めない。** ユーザーに求めないのは、有効な仕様項目を覚えていることだけである。手法の言葉での指示も、記録の直接の編集も、仕様項目への操作として受ける。[^kh-loose-spec-user]
 
 利用者が述べたのは依頼であり、個々の決まりではない。
 
@@ -103,14 +118,17 @@ worktree の作り方や片付け方のような、作業場所の手段は本�
 
 [^kh-loose-spec-no-edit]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#仕様項目の操作は策定と撤回だけである` expect "一度策定した仕様項目は書き換えない" external verified c1bac34b5512 ce7eb77e.598483
 [^kh-loose-spec-discard]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "使えそうな部分があっても使わせない" external verified c1bac34b5512 1aa71a1d.e824ea
-[^kh-loose-spec-scope]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#仕様項目が効く範囲と捨てる範囲は同じである` expect "中のゆるい仕様の分も含めて捨てる" external verified c1bac34b5512 d9103ee4.5f14a7
+[^kh-loose-spec-scope]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#仕様項目を守る範囲と捨てる範囲は同じである` expect "中のゆるい仕様の分も含めて捨てる" external verified c1bac34b5512 d9103ee4.5f14a7
 [^kh-loose-spec-dependents]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "そのゆるい仕様の場所に持たせる" external verified c1bac34b5512 1aa71a1d.7acd91
 [^kh-loose-spec-innermost]: `skills/loose-spec-dev/SKILL.md#仕様項目は最も内側のゆるい仕様に置く` expect "一度の作業で作り直せる大きさ" external verified c1bac34b5512 98eb687f.5a3ace
-[^kh-loose-spec-acceptance]: `skills/loose-spec-dev/SKILL.md#受け入れは取り込みの条件で決める` expect "取り込みに求める条件" external verified c1bac34b5512 18dbd651.1add09
-[^kh-loose-spec-user]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` expect "効いている仕様項目を覚えていなくてよい" external verified c1bac34b5512 2875f2ab.bdf0f5
+[^kh-loose-spec-acceptance]: `skills/loose-spec-dev/SKILL.md#受け入れはユーザーが決める` expect "それを見たユーザーが決める" external verified c1bac34b5512 18dbd651.1add09
+[^kh-loose-spec-user]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` expect "有効な仕様項目を覚えていなくてよい" external verified c1bac34b5512 2875f2ab.bdf0f5
 [^kh-loose-spec-operations]: `skills/loose-spec-dev/SKILL.md#オーケストレーターが手法を運用する` external verified c1bac34b5512 2875f2ab.01c7a8
 [^kh-loose-spec-no-worktree]: `skills/loose-spec-dev/SKILL.md#受け入れ前の成果物は作業場所で作らせる` reject "worktree" external verified c1bac34b5512 739c2db8.99c415
 [^kh-loose-spec-dependents-copy]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "写させてよい" external verified c1bac34b5512 1aa71a1d.ee76da
 [^kh-loose-spec-definition-doc]: `skills/loose-spec-dev/SKILL.md#手法の定義は最初に読む` expect "references/loose-spec-driven-development.md" external verified c1bac34b5512 56f68cad.15fd76
 [^kh-loose-spec-terms]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#用語` expect "**不変条件**" expect "**ゆるい仕様**" reject "**ユーザー**" reject "仕様単位" external verified c1bac34b5512 b470ef15.7fc4c4
 [^kh-loose-spec-artifact-object]: `skills/loose-spec-dev/references/rebuild.md#撤回の手順` expect "成果物を捨てるゆるい仕様" reject "ゆるい仕様を捨て" external verified c1bac34b5512 1aa71a1d.92a11c
+[^kh-loose-spec-explicit]: `skills/loose-spec-dev/SKILL.md#仕様項目にするかは受け取れるかで決める` expect "どちらに分けたかをユーザーに明示する" external
+[^kh-loose-spec-add]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#仕様項目の操作は策定と撤回だけである` expect "既にある成果物は捨てない" external
+[^kh-loose-spec-presuppose]: `skills/loose-spec-dev/references/loose-spec-driven-development.md#仕様項目を守る範囲と捨てる範囲は同じである` expect "仕様項目の文面だけで判断する" external
